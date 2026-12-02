@@ -47,3 +47,11 @@ python3 macro-lens/scripts/fetch_fred.py
 cd macro-lens && python3 -m http.server 8000
 # 開啟 http://localhost:8000
 ```
+
+## 部署（GitHub Pages）
+
+`.github/workflows/deploy-pages.yml` 會把 `macro-lens/` 發布到 GitHub Pages，在三種情況下觸發：推送網頁變更、FRED 資料更新完成、手動執行。
+
+第一次使用前，到 repo 的 **Settings → Pages → Build and deployment → Source** 選 **GitHub Actions**。
+
+網址：https://hunk520-commits.github.io/claude-video-plugins/

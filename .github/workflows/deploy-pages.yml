@@ -1,0 +1,39 @@
+name: Deploy Macro Lens to GitHub Pages
+
+on:
+  push:
+    branches: ["claude/clever-ptolemy-2kft8n"]
+    paths: ["macro-lens/**", ".github/workflows/deploy-pages.yml"]
+  # commits made by the FRED job use GITHUB_TOKEN and do not trigger "push",
+  # so redeploy whenever that job finishes successfully
+  workflow_run:
+    workflows: ["Update FRED data"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/clever-ptolemy-2kft8n
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: macro-lens
+      - id: deployment
+        uses: actions/deploy-pages@v4
