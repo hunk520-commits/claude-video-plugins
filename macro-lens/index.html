@@ -91,7 +91,9 @@ th:first-child,td:first-child{text-align:left}
 .rows{display:grid;grid-template-columns:max-content minmax(0,1fr) 3em;gap:8px 12px;align-items:center;font-size:14px}
 .rows .m{height:6px;background:var(--panel)}
 .rows .m span{display:block;height:100%;background:var(--slate)}
-.notes{margin:0;padding:0;list-style:none;counter-reset:n}
+.notes{margin:0;padding:0;list-style:none}
+.src{font-size:12px;color:var(--mut);margin-top:10px}
+.warn{background:var(--panel);padding:12px 16px;margin-top:16px;font-size:14px}
 .notes li{padding:12px 0;border-bottom:1px solid var(--rule)}
 .notes b{display:block;font:700 17px "Source Serif 4","Noto Serif TC",serif;margin-bottom:4px}
 footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
@@ -103,16 +105,17 @@ footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
   <div class="wrap mast">
     <span class="tab">宏觀透鏡</span>
     <span class="name">財經觀察面板</span>
-    <span class="meta"><span class="dot" id="dot"></span><span id="status">示範數據</span> · <span id="asof"></span></span>
+    <span class="meta"><span class="dot" id="dot"></span><span id="status">載入中</span></span>
   </div>
   <div class="ticker"><div class="wrap"><ul id="ticker"></ul></div></div>
 </header>
 
 <main class="wrap">
+  <div class="warn" id="warn" hidden>找不到 FRED 資料檔 <code>data/fred.js</code>。請先執行 <code>python3 macro-lens/scripts/fetch_fred.py</code>。</div>
   <div class="lead">
     <div>
-      <h1>通膨回落到 2.4%，實質利率仍為正，降息空間還在</h1>
-      <p>聯準會今年三度降息後政策利率來到 3.25%，仍高於通膨近一個百分點。殖利率曲線重新變陡，風險資產偏多，但美元與長債的走勢顯示市場對明年景氣仍有分歧。</p>
+      <h1 id="headline">美國總經觀察</h1>
+      <p id="lede"></p>
     </div>
     <div class="kpis" id="kpis"></div>
   </div>
@@ -120,20 +123,22 @@ footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
   <div class="grid g21">
     <section class="p">
       <div class="ph">
-        <div><h2>政策利率與通膨</h2><div class="sub">美國聯邦基金利率上限 vs. CPI 年增率，月資料（%）</div></div>
+        <div><h2>政策利率與通膨</h2><div class="sub">聯邦基金利率目標上限 vs. CPI 年增率，月資料（%）</div></div>
         <div class="seg" role="group" aria-label="期間" id="rangeSeg">
-          <button data-r="12" aria-pressed="false">1 年</button><button data-r="36" aria-pressed="true">3 年</button><button data-r="999" aria-pressed="false">全部</button>
+          <button data-r="12" aria-pressed="false">1 年</button><button data-r="36" aria-pressed="true">3 年</button><button data-r="120" aria-pressed="false">10 年</button>
         </div>
       </div>
-      <div class="key"><span><i style="background:var(--slate)"></i>聯邦基金利率</span><span><i style="background:var(--red)"></i>CPI 年增率</span><span><i style="background:color-mix(in srgb,var(--slate) 22%,transparent);height:10px"></i>實質利率</span></div>
+      <div class="key"><span><i style="background:var(--slate)"></i>聯邦基金利率</span><span><i style="background:var(--red)"></i>CPI 年增率</span><span><i style="background:color-mix(in srgb,var(--slate) 22%,transparent);height:10px"></i>兩者差距（實質利率）</span></div>
       <div class="fig" id="rateFig"><svg></svg></div>
+      <div class="src">FRED：DFEDTARU、CPIAUCSL</div>
     </section>
     <section class="p">
       <h2>美債殖利率曲線</h2>
-      <div class="sub">當前 vs. 一年前（%）</div>
+      <div class="sub" id="curveSub">當前 vs. 一年前（%）</div>
       <div class="key"><span><i style="background:var(--red)"></i>當前</span><span><i style="background:var(--grey)"></i>一年前</span></div>
       <div class="fig" id="curveFig"><svg></svg></div>
       <div class="sub" id="curveNote" style="margin:8px 0 0"></div>
+      <div class="src">FRED：DGS3MO … DGS30</div>
     </section>
   </div>
 
@@ -147,148 +152,152 @@ footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
       </div>
       <div class="sub" id="perfSub"></div>
       <div class="bars" id="bars"></div>
-    </section>
-    <section class="p">
-      <h2>美股類股熱度</h2>
-      <div class="sub">標普 500 十一大類股，近 1 個月報酬</div>
-      <div class="heat" id="heat"></div>
-    </section>
-  </div>
-
-  <section class="p">
-    <h2>主要經濟體快照</h2>
-    <div class="sub">實質 GDP 年增、CPI 年增、政策利率、10 年期公債殖利率（%）與本幣兌美元今年以來變動</div>
-    <div class="scroll"><table id="macro"><thead><tr><th>經濟體</th><th>GDP</th><th>CPI</th><th>政策利率</th><th>10 年債</th><th>匯率 YTD</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <div class="grid g11">
-    <section class="p">
-      <h2>未來兩週重要事件</h2>
-      <div class="sub">市場預期值為示範</div>
-      <ul class="cal" id="cal"></ul>
+      <div class="src">FRED：SP500、NASDAQCOM、DJIA、NIKKEI225、DCOILWTICO、CBBTCUSD、DTWEXBGS、DEXTAUS、DEXJPUS、DEXUSEU。匯率以該貨幣兌美元的升貶計算。</div>
     </section>
     <section class="p">
       <h2>風險溫度計</h2>
-      <div class="sub">綜合五項指標，0 為極度恐慌、100 為極度貪婪</div>
+      <div class="sub">四項指標在過去五年中的百分位，0 為極度恐慌、100 為極度貪婪</div>
       <div class="gauge">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><span class="big num" id="gVal"></span><b id="gLab"></b></div>
         <div class="track"><i id="gPin"></i></div>
         <div class="scale"><span>恐慌</span><span>中性</span><span>貪婪</span></div>
       </div>
       <div class="rows" id="gRows"></div>
+      <div class="src">FRED：VIXCLS、BAMLH0A0HYM2、SP500、DTWEXBGS</div>
     </section>
   </div>
 
   <section class="p">
-    <h2>本週觀察重點</h2>
-    <ol class="notes">
-      <li><b>非農就業是降息節奏的關鍵</b>失業率已升至 4.3%，若新增就業低於 5 萬人，市場對明年第一季再降息的押注將升溫，短天期殖利率可能進一步下滑。</li>
-      <li><b>殖利率曲線轉陡，留意長債供給</b>10 年與 2 年利差擴大到 60 個基點，主因是短端隨降息下行、長端受財政赤字支撐，長天期債券的價格波動仍大。</li>
-      <li><b>台股由 AI 供應鏈領漲，集中度偏高</b>加權指數今年以來漲幅領先主要市場，但漲幅集中在少數權值股，新台幣走強也壓縮出口商匯兌收益。</li>
-    </ol>
+    <h2>美國經濟數據</h2>
+    <div class="sub">最新公布值與前期比較</div>
+    <div class="scroll"><table id="us"><thead><tr><th>指標</th><th>最新</th><th>前期</th><th>變動</th><th>資料期間</th></tr></thead><tbody></tbody></table></div>
+    <div class="src">FRED：PAYEMS、UNRATE、ICSA、CPIAUCSL、CPILFESL、PCEPILFE、A191RL1Q225SBEA、RSAFS、INDPRO、UMCSENT、MORTGAGE30US、BAMLH0A0HYM2</div>
+  </section>
+
+  <div class="grid g11">
+    <section class="p">
+      <h2>本週觀察重點</h2>
+      <ol class="notes" id="notes"></ol>
+    </section>
+    <section class="p">
+      <h2>即將公布</h2>
+      <div class="sub">日期為預估，請以各機構官方行事曆為準</div>
+      <ul class="cal" id="cal"></ul>
+    </section>
+  </div>
+
+  <section class="p">
+    <h2>美股類股熱度</h2>
+    <div class="sub">示範數據：FRED 不提供類股報酬，此區需另接行情來源</div>
+    <div class="heat" id="heat"></div>
   </section>
 </main>
 
-<footer class="wrap">示範數據：除匯率與比特幣在可連線時取自 Frankfurter 與 CoinGecko 公開 API 外，所有數字皆為示範用途，非即時報價，不構成投資建議。</footer>
+<footer class="wrap">資料來源：Federal Reserve Bank of St. Louis，FRED。各數列公布時間不同，每項數字以其資料期間為準。類股熱度與行事曆為示範內容。不構成投資建議。</footer>
 
+<script src="data/fred.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=(v,d=2)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const sgn=(v,d=2,u='%')=>(v>0?'▲ +':v<0?'▼ ':'— ')+fmt(v,d)+u;
+const fmt=(v,d=2)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const cls=v=>v>0?'up':v<0?'down':'mut';
-$('#asof').textContent='截至 2026/12/02';
+const arrow=v=>v>0?'▲':v<0?'▼':'—';
+const ym=s=>s.slice(0,4)+'/'+s.slice(5,7);
+const md=s=>+s.slice(5,7)+'/'+ +s.slice(8,10);
+const D=window.FRED_DATA;
 
-const TICK=[
- {k:'spx',n:'標普 500',v:6812.4,c:0.42,d:1},{k:'ndx',n:'那斯達克',v:23540.1,c:0.67,d:1},{k:'twii',n:'台股加權',v:27388.6,c:1.05,d:1},
- {k:'n225',n:'日經 225',v:49870.3,c:-0.38,d:1},{k:'dxy',n:'美元指數',v:99.42,c:-0.21,d:2},{k:'us10',n:'美 10 年債',v:4.02,c:-3,d:2,u:'%',cu:'bp'},
- {k:'gold',n:'黃金',v:4185.2,c:0.86,d:1},{k:'wti',n:'WTI 原油',v:61.8,c:-1.12,d:2},{k:'btc',n:'比特幣',v:91250,c:2.31,d:0},
- {k:'twd',n:'美元/台幣',v:30.62,c:-0.18,d:3},{k:'jpy',n:'美元/日圓',v:154.9,c:0.12,d:2},{k:'eur',n:'歐元/美元',v:1.162,c:0.09,d:4}];
-const drawTicker=()=>{$('#ticker').innerHTML=TICK.map(t=>`<li><b>${esc(t.n)}</b><span class="num">${fmt(t.v,t.d)}${t.u||''}</span><span class="num ${cls(t.c)}">${t.cu?(t.c>0?'+':'')+t.c+' bp':(t.c>0?'+':'')+fmt(t.c)+'%'}</span></li>`).join('')};
-drawTicker();
+// sample sections (not available on FRED)
+const SEC=[['資訊科技',4.2],['通訊服務',3.1],['金融',2.4],['非必需消費',1.8],['工業',1.1],['公用事業',0.9],['原物料',-0.4],['醫療保健',-0.6],['必需消費',-1.2],['房地產',-1.5],['能源',-2.8]];
+$('#heat').innerHTML=SEC.map(([n,v])=>{const p=Math.min(Math.abs(v)/4.5,1)*70+10;return `<div class="cell" style="background:color-mix(in srgb,var(${v>=0?'--up':'--down'}) ${p}%,var(--panel));color:${p>45?'#fff':'var(--ink)'}"><span>${n}</span><b class="num">${v>0?'+':''}${v.toFixed(1)}%</b></div>`}).join('');
+const CAL=[['12/04','週五','美國','11 月就業報告（非農、失業率）'],['12/09','週三','美國','FOMC 利率決議'],['12/10','週四','美國','11 月 CPI'],
+ ['12/17','週四','歐元區','歐洲央行利率決議'],['12/18','週五','日本','日銀利率決議'],['12/23','週三','美國','11 月 PCE 物價']];
+$('#cal').innerHTML=CAL.map(([d,w,r,e])=>`<li><span class="d num">${d}<small>${w}</small></span><span><span class="tag">${r}</span>${e}</span><span></span></li>`).join('');
 
-// [label, value, unit shown after value, change, change decimals, change unit, comparison]
-const KPI=[['CPI 年增率','2.4','%',-0.1,1,' 個百分點','較上月'],['核心 PCE','2.6','%',-0.1,1,' 個百分點','較上月'],['聯邦基金利率','3.25','%',-0.25,2,' 個百分點','上次會議'],
- ['失業率','4.3','%',0.1,1,' 個百分點','較上月'],['10 年 − 2 年利差','+60',' bp',8,0,' bp','較上月'],['VIX 波動率','15.8','',-1.2,1,'','較上週']];
-$('#kpis').innerHTML=KPI.map(([l,v,u,c,d,cu,w])=>`<div class="kpi"><div class="l">${l}</div><div class="v num">${v}${u}</div><div class="c"><span class="num ${cls(c)}">${c>0?'▲':c<0?'▼':'—'} ${fmt(Math.abs(c),d)}${cu}</span> <span class="mut">${w}</span></div></div>`).join('');
+if(!D){$('#warn').hidden=false;$('#status').textContent='無資料';}
+else{
+$('#dot').classList.add('live');
+$('#status').textContent='FRED 資料 · 更新於 '+D.updated.slice(0,10).replace(/-/g,'/');
 
-// monthly series from 2021-12 to 2026-10
-const CPI=[7.0,7.5,7.9,8.5,8.3,8.6,9.1,8.5,8.3,8.2,7.7,7.1,6.5,6.4,6.0,5.0,4.9,4.0,3.0,3.2,3.7,3.7,3.2,3.1,3.4,3.1,3.2,3.5,3.4,3.3,3.0,2.9,2.5,2.4,2.6,2.7,2.9,3.0,2.8,2.4,2.3,2.4,2.7,2.7,2.9,3.0,3.0,2.9,2.8,2.7,2.7,2.6,2.6,2.5,2.5,2.6,2.5,2.4,2.4];
-const FF=[];{const steps={'2022-3':.5,'2022-5':1,'2022-6':1.75,'2022-7':2.5,'2022-9':3.25,'2022-11':4,'2022-12':4.5,'2023-2':4.75,'2023-3':5,'2023-5':5.25,'2023-7':5.5,'2024-9':5,'2024-11':4.75,'2024-12':4.5,'2025-9':4.25,'2025-10':4,'2025-12':3.75,'2026-3':3.5,'2026-9':3.25};let r=.25;
- for(let i=0;i<CPI.length;i++){const y=2021+Math.floor((11+i)/12),m=(11+i)%12+1;if(steps[y+'-'+m]!=null)r=steps[y+'-'+m];FF.push({y,m,r,c:CPI[i]})}}
-let range=36;
+$('#ticker').innerHTML=D.ticker.map(t=>`<li><b>${esc(t.n)}</b><span class="num">${fmt(t.v,t.dec)}${t.u==='bp'?'%':''}</span><span class="num ${cls(t.c)}">${t.c>0?'+':''}${t.u==='bp'?t.c+' bp':fmt(t.c)+'%'}</span><span class="mut" style="font-size:12px">${md(t.d)}</span></li>`).join('');
+
+const K=D.kpis;
+const kp=[['CPI 年增率',K.cpi,'%',1,' 個百分點','較前月',ym(K.cpi.d)],['核心 PCE 年增率',K.cpce,'%',1,' 個百分點','較前月',ym(K.cpce.d)],
+ ['聯邦基金利率上限',K.fed,'%',2,' 個百分點','上次調整',md(K.fed.since)+' 起'],['失業率',K.unrate,'%',1,' 個百分點','較前月',ym(K.unrate.d)],
+ ['10 年 − 2 年利差',K.spread,' bp',0,' bp','較 1 個月前',md(K.spread.d)],['VIX 波動率',K.vix,'',1,'','較 1 週前',md(K.vix.d)]];
+$('#kpis').innerHTML=kp.map(([l,o,u,d,cu,w,dt])=>{const c=+(o.v-o.p).toFixed(4);const v=u===' bp'?(o.v>0?'+':'')+o.v:fmt(o.v,d);
+ return `<div class="kpi"><div class="l">${l} <span style="font-size:12px">· ${dt}</span></div><div class="v num">${v}${u}</div><div class="c"><span class="num ${cls(c)}">${arrow(c)} ${fmt(Math.abs(c),d)}${cu}</span> <span class="mut">${w}</span></div></div>`}).join('');
+
+const real=K.fed.v-K.cpi.v,cpiDir=K.cpi.v>K.cpi.p?'回升':K.cpi.v<K.cpi.p?'回落':'持平',fedDir=K.fed.v>K.fed.p?'升息':'降息';
+const fedMonth=+K.fed.since.slice(5,7);
+const riskScore=Math.round(D.risk.reduce((s,r)=>s+r.s,0)/D.risk.length);
+const riskLab=riskScore>=75?'極度貪婪':riskScore>=55?'偏貪婪':riskScore>45?'中性':riskScore>25?'偏恐慌':'極度恐慌';
+$('#headline').textContent=`通膨${cpiDir}至 ${K.cpi.v}%，聯準會 ${fedMonth} 月${fedDir}至 ${fmt(K.fed.v)}%`;
+$('#lede').textContent=`政策利率${real>=0?'高於':'低於'}通膨 ${fmt(Math.abs(real))} 個百分點，實質利率${real>=0?'為正':'為負'}。10 年與 2 年公債利差 ${K.spread.v} bp，一個月前為 ${K.spread.p} bp，曲線${K.spread.v<K.spread.p?'趨平':'轉陡'}。風險溫度計 ${riskScore}，市場情緒${riskLab}。`;
+
+let range=36;const RT=D.rates;
 const rateFig=$('#rateFig'),rateSvg=rateFig.querySelector('svg');
 const drawRate=()=>{
- const W=rateFig.clientWidth,H=rateFig.clientHeight,d=FF.slice(-Math.min(range,FF.length)),n=d.length;
- const L=34,R=W<520?52:96,T=14,B=28,max=Math.ceil(Math.max(...d.map(p=>Math.max(p.r,p.c)))+0.5),step=max>6?2:1;
- const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(1-v/max)*(H-T-B);
- let g='';for(let v=0;v<=max;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
- const every=n<=12?(W<520?3:2):n<=36?(W<520?12:6):12;
- d.forEach((p,i)=>{if((n-1-i)%every===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${p.m===1||n>12?p.y%100+'/'+p.m:p.m+'月'}</text>`});
- const ffPts=d.map((p,i)=>`${x(i)},${y(p.r)}`).join(' ');
- const cpiPts=d.map((p,i)=>`${x(i)},${y(p.c)}`).join(' ');
- const area=ffPts+' '+d.map((p,i)=>`${x(i)},${y(p.c)}`).reverse().join(' ');
+ const W=rateFig.clientWidth,H=rateFig.clientHeight,d=RT.slice(-Math.min(range,RT.length)),n=d.length;
+ const L=34,R=W<520?52:104,T=14,B=28,lo=Math.min(0,Math.floor(Math.min(...d.map(p=>Math.min(p.r,p.c))))),max=Math.ceil(Math.max(...d.map(p=>Math.max(p.r,p.c)))+0.5),step=max-lo>6?2:1;
+ const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(1-(v-lo)/(max-lo))*(H-T-B);
+ let g='';for(let v=lo;v<=max;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+ const every=n<=12?(W<520?3:2):n<=36?(W<520?12:6):(W<520?36:24);
+ d.forEach((p,i)=>{if((n-1-i)%every===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${n>36?p.d.slice(0,4):p.d.slice(2,4)+'/'+ +p.d.slice(5)}</text>`});
+ const area=d.map((p,i)=>`${x(i)},${y(p.r)}`).join(' ')+' '+d.map((p,i)=>`${x(i)},${y(p.c)}`).reverse().join(' ');
  const ffStep=d.map((p,i)=>i?`H${x(i)}V${y(p.r)}`:`M${x(0)},${y(p.r)}`).join('');
- const last=d[n-1],real=(last.r-last.c);
+ const last=d[n-1],rr=last.r-last.c;
  g+=`<polygon points="${area}" fill="color-mix(in srgb,var(--slate) 18%,transparent)"/>`;
- g+=`<polyline points="${cpiPts}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>`;
+ g+=`<polyline points="${d.map((p,i)=>`${x(i)},${y(p.c)}`).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>`;
  g+=`<path d="${ffStep}" fill="none" stroke="var(--slate)" stroke-width="2.5"/>`;
  g+=`<circle cx="${x(n-1)}" cy="${y(last.c)}" r="4" fill="var(--red)"/><circle cx="${x(n-1)}" cy="${y(last.r)}" r="4" fill="var(--slate)"/>`;
  const hi=last.r>=last.c,ya=y(last.r)+(hi?-6:14),yb=y(last.c)+(hi?14:-6);
  g+=`<text x="${x(n-1)+8}" y="${ya}" style="fill:var(--slate);font-weight:600">${last.r.toFixed(2)}%</text><text x="${x(n-1)+8}" y="${yb}" style="fill:var(--red);font-weight:600">${last.c.toFixed(1)}%</text>`;
- if(W>=520)g+=`<text x="${x(n-1)+8}" y="${(y(last.r)+y(last.c))/2+4}" style="fill:var(--ink)">實質 ${real>0?'+':''}${real.toFixed(2)}</text>`;
+ if(W>=520)g+=`<text x="${x(n-1)+8}" y="${hi?ya-18:yb-18}" style="fill:var(--ink)">${ym(last.d)}</text>`;
+ if(W>=520&&Math.abs(y(last.r)-y(last.c))>40)g+=`<text x="${x(n-1)+8}" y="${(y(last.r)+y(last.c))/2+4}" style="fill:var(--ink)">差距 ${rr>0?'+':''}${rr.toFixed(2)}</text>`;
  rateSvg.innerHTML=g};
 const ro1=new ResizeObserver(drawRate);ro1.observe(rateFig);
 $('#rangeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;range=+b.dataset.r;$('#rangeSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawRate()});
 
-const MAT=['3M','6M','1Y','2Y','3Y','5Y','7Y','10Y','20Y','30Y'],NOW=[3.70,3.62,3.50,3.42,3.45,3.58,3.78,4.02,4.55,4.62],AGO=[4.40,4.32,4.20,4.15,4.12,4.10,4.20,4.25,4.62,4.45];
+const C=D.curve,MAT=C.labels;
+$('#curveSub').textContent=`${C.d.replace(/-/g,'/')} vs. ${C.ad.replace(/-/g,'/')}（%）`;
 const curveFig=$('#curveFig'),curveSvg=curveFig.querySelector('svg');
 const drawCurve=()=>{
- const W=curveFig.clientWidth,H=curveFig.clientHeight,L=34,R=14,T=20,B=28,lo=3,hi=5,n=MAT.length;
+ const W=curveFig.clientWidth,H=curveFig.clientHeight,L=34,R=14,T=20,B=28,all=C.now.concat(C.ago),lo=Math.floor(Math.min(...all)*2)/2,hi=Math.ceil(Math.max(...all)*2)/2,n=MAT.length;
  const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
- let g='';for(let v=lo;v<=hi;v+=.5)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+ let g='';for(let v=lo;v<=hi+1e-9;v+=.5)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
  MAT.forEach((m,i)=>{if(W>=360||i%2===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${m}</text>`});
- g+=`<polyline points="${AGO.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--grey)" stroke-width="2" stroke-dasharray="5 4"/>`;
- g+=`<polyline points="${NOW.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
- NOW.forEach((v,i)=>{g+=`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="var(--red)"/>`;if([0,3,7,9].includes(i))g+=`<text x="${x(i)}" y="${y(v)-10}" text-anchor="${i===0?'start':i===9?'end':'middle'}" style="fill:var(--ink)">${v.toFixed(2)}</text>`});
+ g+=`<polyline points="${C.ago.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--grey)" stroke-width="2" stroke-dasharray="5 4"/>`;
+ g+=`<polyline points="${C.now.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
+ C.now.forEach((v,i)=>{g+=`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="var(--red)"/>`;if([0,3,7,9].includes(i))g+=`<text x="${x(i)}" y="${y(v)-10}" text-anchor="${i===0?'start':i===9?'end':'middle'}" style="fill:var(--ink)">${v.toFixed(2)}</text>`});
  curveSvg.innerHTML=g};
 const ro2=new ResizeObserver(drawCurve);ro2.observe(curveFig);
-$('#curveNote').textContent=`2 年期一年來下滑 ${Math.round((AGO[3]-NOW[3])*100)} bp，10 年期僅下滑 ${Math.round((AGO[7]-NOW[7])*100)} bp，曲線由平轉陡。`;
+const d2=Math.round((C.now[3]-C.ago[3])*100),d10=Math.round((C.now[7]-C.ago[7])*100),bp=v=>(v>0?'上升 ':'下滑 ')+Math.abs(v)+' bp';
+$('#curveNote').textContent=`一年來 2 年期${bp(d2)}，10 年期${bp(d10)}。`;
 
-const PERF=[['台股加權',[3.8,28.6,31.2]],['黃金',[2.1,59.4,61.0]],['那斯達克',[2.9,21.7,24.3]],['標普 500',[1.6,15.8,17.1]],['日經 225',[-1.4,24.9,27.5]],
- ['歐洲 STOXX 600',[0.8,11.2,12.4]],['新興市場',[1.2,26.3,28.0]],['美國長債',[1.9,4.1,2.6]],['比特幣',[-8.7,-2.4,-5.1]],['WTI 原油',[-3.6,-13.8,-11.2]],['美元指數',[-0.6,-8.4,-6.9]]];
 const PL=['近 1 個月','今年以來','近 1 年'];let pk=1;
-const drawPerf=()=>{const rows=PERF.map(([n,v])=>[n,v[pk]]).sort((a,b)=>b[1]-a[1]),m=Math.max(...rows.map(r=>Math.abs(r[1])));
- $('#perfSub').textContent=`${PL[pk]}報酬（%），以當地貨幣計價`;
+const drawPerf=()=>{const rows=D.perf.filter(p=>p.v[pk]!=null).map(p=>[p.n,p.v[pk]]).sort((a,b)=>b[1]-a[1]),m=Math.max(...rows.map(r=>Math.abs(r[1])))||1;
+ $('#perfSub').textContent=`${PL[pk]}報酬（%），以美元或當地貨幣計價`;
  $('#bars').innerHTML=rows.map(([n,v])=>{const w=Math.abs(v)/m*50;return `<span>${esc(n)}</span><span class="bar"><span style="${v>=0?'left:50%':'right:50%'};width:${w}%;background:var(${v>=0?'--up':'--down'})"></span></span><span class="val num ${cls(v)}">${v>0?'+':''}${v.toFixed(1)}%</span>`}).join('')};
 drawPerf();
 $('#perfSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pk=+b.dataset.k;$('#perfSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawPerf()});
 
-const SEC=[['資訊科技',4.2],['通訊服務',3.1],['金融',2.4],['非必需消費',1.8],['工業',1.1],['公用事業',0.9],['原物料',-0.4],['醫療保健',-0.6],['必需消費',-1.2],['房地產',-1.5],['能源',-2.8]];
-$('#heat').innerHTML=SEC.map(([n,v])=>{const p=Math.min(Math.abs(v)/4.5,1)*70+10,strong=p>45;return `<div class="cell" style="background:color-mix(in srgb,var(${v>=0?'--up':'--down'}) ${p}%,var(--panel));color:${strong?'#fff':'var(--ink)'}"><span>${n}</span><b class="num">${v>0?'+':''}${v.toFixed(1)}%</b></div>`}).join('');
+$('#gVal').textContent=riskScore;$('#gLab').textContent=riskLab;
+$('#gPin').style.left=`calc(${riskScore}% - 1.5px)`;
+$('#gRows').innerHTML=D.risk.map(r=>`<span>${esc(r.n)}<br><small class="mut">${esc(r.x)}</small></span><span class="m"><span style="width:${r.s}%"></span></span><span class="num" style="text-align:right">${r.s}</span>`).join('');
 
-const MAC=[['美國',1.9,2.4,'3.25',4.02,null],['歐元區',1.1,2.1,'2.00',2.68,6.1],['日本',0.8,2.6,'0.75',1.85,-1.2],['中國',4.7,0.2,'1.40',1.82,1.9],['台灣',3.6,1.6,'2.00',1.42,4.8],['英國',1.2,3.4,'3.75',4.45,3.0]];
-$('#macro tbody').innerHTML=MAC.map(([n,g,c,p,t,fx])=>`<tr><td>${n}</td><td class="num">${g.toFixed(1)}</td><td class="num">${c.toFixed(1)}</td><td class="num">${p}</td><td class="num">${t.toFixed(2)}</td><td class="num ${fx==null?'mut':cls(fx)}">${fx==null?'基準':(fx>0?'+':'')+fx.toFixed(1)+'%'}</td></tr>`).join('');
+$('#us tbody').innerHTML=D.us.map(r=>{const c=+(r.v-r.p).toFixed(4),dt=r.d.slice(8)==='01'?ym(r.d):r.d.replace(/-/g,'/');
+ return `<tr><td>${esc(r.n)}</td><td class="num">${fmt(r.v,r.dec)}${r.u}</td><td class="num mut">${fmt(r.p,r.dec)}${r.u}</td><td class="num ${cls(c)}">${c>0?'+':''}${fmt(c,r.dec)}</td><td class="num mut">${dt}</td></tr>`}).join('');
 
-const CAL=[['12/04','週五','美國','11 月非農就業人數','預期 +4.5 萬'],['12/10','週四','美國','11 月 CPI 年增率','預期 2.4%'],['12/16','週三','美國','FOMC 利率決議','預期維持 3.25%'],
- ['12/17','週四','歐元區','歐洲央行利率決議','預期維持 2.00%'],['12/17','週四','台灣','央行理監事會','預期維持 2.00%'],['12/18','週五','日本','日銀利率決議','預期升至 1.00%'],['12/23','週三','美國','11 月核心 PCE','預期 2.6%']];
-$('#cal').innerHTML=CAL.map(([d,w,r,e,f])=>`<li><span class="d num">${d}<small>${w}</small></span><span><span class="tag">${r}</span>${e}</span><span class="f">${f}</span></li>`).join('');
-
-const G=[['VIX 波動率',64],['高收益債利差',71],['股市動能',68],['美元走勢',55],['避險資產需求',48]];
-const gv=Math.round(G.reduce((s,r)=>s+r[1],0)/G.length);
-$('#gVal').textContent=gv;$('#gLab').textContent=gv>=75?'極度貪婪':gv>=55?'偏貪婪':gv>45?'中性':gv>25?'偏恐慌':'極度恐慌';
-$('#gPin').style.left=`calc(${gv}% - 1.5px)`;
-$('#gRows').innerHTML=G.map(([n,v])=>`<span>${n}</span><span class="m"><span style="width:${v}%"></span></span><span class="num" style="text-align:right">${v}</span>`).join('');
-
-// optional live data; falls back silently to sample values
-const live=[];
-const setLive=()=>{if(!live.length)return;$('#dot').classList.add('live');$('#status').textContent='即時：'+live.join('、');drawTicker()};
-fetch('https://api.frankfurter.app/latest?from=USD&to=TWD,JPY,EUR').then(r=>r.ok?r.json():Promise.reject()).then(j=>{
- const f=k=>TICK.find(t=>t.k===k);if(j.rates.TWD)f('twd').v=j.rates.TWD;if(j.rates.JPY)f('jpy').v=j.rates.JPY;if(j.rates.EUR)f('eur').v=1/j.rates.EUR;
- ['twd','jpy','eur'].forEach(k=>f(k).c=0);live.push('匯率');setLive()}).catch(()=>{});
-fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true').then(r=>r.ok?r.json():Promise.reject()).then(j=>{
- const t=TICK.find(t=>t.k==='btc');t.v=j.bitcoin.usd;t.c=+j.bitcoin.usd_24h_change.toFixed(2);live.push('比特幣');setLive()}).catch(()=>{});
+const ytd=D.perf.filter(p=>p.v[1]!=null).sort((a,b)=>b.v[1]-a.v[1]),best=ytd[0],worst=ytd[ytd.length-1];
+const pay=D.us[0];
+const notes=[
+ [`通膨${cpiDir}，聯準會已轉向${fedDir}`,`CPI 年增 ${K.cpi.v}%（前月 ${K.cpi.p}%），核心 PCE ${K.cpce.v}%。政策利率上限自 ${K.fed.since.replace(/-/g,'/')} 起為 ${fmt(K.fed.v)}%，${real>=0?'仍高於':'已低於'}通膨。`],
+ [`就業：非農新增 ${fmt(pay.v,0)} 千人`,`前期為 ${fmt(pay.p,0)} 千人，失業率 ${K.unrate.v}%（前月 ${K.unrate.p}%）。`],
+ [`殖利率曲線${K.spread.v<K.spread.p?'趨平':'轉陡'}，利差 ${K.spread.v} bp`,`一年來 2 年期${bp(d2)}、10 年期${bp(d10)}；30 年房貸利率 ${D.us[10].v}%。`],
+ [`今年以來 ${best.n} 領先、${worst.n} 落後`,`${best.n} ${best.v[1]>0?'+':''}${best.v[1]}%，${worst.n} ${worst.v[1]>0?'+':''}${worst.v[1]}%。風險溫度計 ${riskScore}，${riskLab}。`]];
+$('#notes').innerHTML=notes.map(([h,t])=>`<li><b>${esc(h)}</b>${esc(t)}</li>`).join('');
+}
 }
 </script>
 </body>
