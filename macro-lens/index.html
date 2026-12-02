@@ -152,7 +152,7 @@ footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
       </div>
       <div class="sub" id="perfSub"></div>
       <div class="bars" id="bars"></div>
-      <div class="src">FRED：SP500、NASDAQCOM、DJIA、NIKKEI225、DCOILWTICO、CBBTCUSD、DTWEXBGS、DEXTAUS、DEXJPUS、DEXUSEU。匯率以該貨幣兌美元的升貶計算。</div>
+      <div class="src">FRED：SP500、NASDAQCOM、DJIA、NIKKEI225、DCOILWTICO、CBBTCUSD、DTWEXBGS、DEXTAUS、DEXJPUS、DEXUSEU。台股加權：臺灣證券交易所。黃金：COMEX 黃金期貨（Yahoo Finance）。匯率以該貨幣兌美元的升貶計算。</div>
     </section>
     <section class="p">
       <h2>風險溫度計</h2>
@@ -193,7 +193,7 @@ footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
   </section>
 </main>
 
-<footer class="wrap">資料來源：Federal Reserve Bank of St. Louis，FRED。各數列公布時間不同，每項數字以其資料期間為準。類股熱度與行事曆為示範內容。不構成投資建議。</footer>
+<footer class="wrap">資料來源：Federal Reserve Bank of St. Louis（FRED）；台股加權指數為臺灣證券交易所；黃金為 COMEX 黃金期貨收盤價，取自 Yahoo Finance。各數列公布時間不同，每項數字以其資料期間為準。類股熱度與行事曆為示範內容。不構成投資建議。</footer>
 
 <script src="data/fred.js"></script>
 <script>
@@ -217,7 +217,7 @@ $('#cal').innerHTML=CAL.map(([d,w,r,e])=>`<li><span class="d num">${d}<small>${w
 if(!D){$('#warn').hidden=false;$('#status').textContent='無資料';}
 else{
 $('#dot').classList.add('live');
-$('#status').textContent='FRED 資料 · 更新於 '+D.updated.slice(0,10).replace(/-/g,'/');
+$('#status').textContent='FRED、證交所、Yahoo · 更新於 '+D.updated.slice(0,10).replace(/-/g,'/');
 
 $('#ticker').innerHTML=D.ticker.map(t=>`<li><b>${esc(t.n)}</b><span class="num">${fmt(t.v,t.dec)}${t.u==='bp'?'%':''}</span><span class="num ${cls(t.c)}">${t.c>0?'+':''}${t.u==='bp'?t.c+' bp':fmt(t.c)+'%'}</span><span class="mut" style="font-size:12px">${md(t.d)}</span></li>`).join('');
 

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Download FRED series and write macro-lens/data/fred.js for the dashboard.
+"""Download market data and write macro-lens/data/fred.js for the dashboard.
 
-Uses FRED's public CSV endpoint (no API key needed). Standard library only.
+Sources (no API keys needed), standard library only:
+- FRED public CSV endpoint: US macro, rates, US/Japan indices, FX, oil, bitcoin
+- Taiwan Stock Exchange (TWSE): TAIEX daily close
+- Yahoo Finance chart API: COMEX gold futures (GC=F)
+TAIEX and gold are optional: if their source fails, the previous values are kept.
 Run:  python3 macro-lens/scripts/fetch_fred.py
 """
 import csv
@@ -37,6 +41,58 @@ def fetch(sid, start):
     if not rows:
         raise RuntimeError(f"{sid}: no data")
     return rows
+
+
+def get(url, headers=None):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (macro-lens dashboard)", **(headers or {})})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read().decode()
+        except Exception:
+            if attempt == 3:
+                raise
+            time.sleep(2 ** (attempt + 1))
+
+
+def fetch_taiex(months=15):
+    """TAIEX daily close from TWSE's monthly market summary (FMTQIK)."""
+    rows = []
+    y, m = TODAY.year, TODAY.month
+    for _ in range(months):
+        j = json.loads(get(f"https://www.twse.com.tw/exchangeReport/FMTQIK?response=json&date={y}{m:02d}01"))
+        if j.get("stat") == "OK":
+            i = j["fields"].index("發行量加權股價指數")
+            for row in j["data"]:
+                ry, rm, rd = (int(x) for x in row[0].split("/"))
+                rows.append((dt.date(ry + 1911, rm, rd), float(row[i].replace(",", ""))))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+        time.sleep(1.5)  # TWSE throttles rapid requests
+    rows.sort()
+    if len(rows) < 200:
+        raise RuntimeError("TAIEX: too few rows")
+    return rows
+
+
+def fetch_yahoo(symbol):
+    j = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d"))
+    res = j["chart"]["result"][0]
+    off = res["meta"].get("gmtoffset", 0)
+    rows = {}
+    for ts, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]):
+        if c is not None:
+            rows[dt.datetime.fromtimestamp(ts + off, dt.timezone.utc).date()] = c
+    if len(rows) < 200:
+        raise RuntimeError(f"{symbol}: too few rows")
+    return sorted(rows.items())
+
+
+def previous_data():
+    try:
+        t = OUT.read_text(encoding="utf-8")
+        return json.loads(t[t.index("=") + 1:].rstrip().rstrip(";"))
+    except Exception:
+        return {}
 
 
 def at_or_before(rows, day):
@@ -78,6 +134,14 @@ def main():
         S[sid] = fetch(sid, "2013-01-01" if sid != "DFEDTARU" else MONTHLY_START)
     for sid in daily:
         S[sid] = fetch(sid, MONTHLY_START if sid == "DFEDTARU" else DAILY_START)
+    optional = {"TAIEX": fetch_taiex, "GOLD": lambda: fetch_yahoo("GC=F")}
+    missing = set()
+    for sid, fn in optional.items():
+        try:
+            S[sid] = fn()
+        except Exception as e:
+            print(f"warning: {sid} unavailable ({e}); keeping previous values")
+            missing.add(sid)
 
     def last(sid, k=1):
         return S[sid][-k]
@@ -126,22 +190,30 @@ def main():
              "now": [at_or_before(S[s], cdate)[1] for _, s in mats],
              "ago": [at_or_before(S[s], adate)[1] for _, s in mats]}
 
-    tick_def = [("S&P 500", "SP500", 2, "%"), ("那斯達克", "NASDAQCOM", 2, "%"), ("道瓊", "DJIA", 2, "%"),
-                ("日經 225", "NIKKEI225", 2, "%"), ("美元廣義指數", "DTWEXBGS", 2, "%"), ("美 10 年債", "DGS10", 2, "bp"),
-                ("美 2 年債", "DGS2", 2, "bp"), ("VIX", "VIXCLS", 2, "%"), ("WTI 原油", "DCOILWTICO", 2, "%"),
-                ("比特幣", "CBBTCUSD", 0, "%"), ("美元/台幣", "DEXTAUS", 3, "%"), ("美元/日圓", "DEXJPUS", 2, "%"),
-                ("歐元/美元", "DEXUSEU", 4, "%")]
+    tick_def = [("台股加權", "TAIEX", 2, "%"), ("S&P 500", "SP500", 2, "%"), ("那斯達克", "NASDAQCOM", 2, "%"),
+                ("道瓊", "DJIA", 2, "%"), ("日經 225", "NIKKEI225", 2, "%"), ("黃金", "GOLD", 1, "%"),
+                ("美元廣義指數", "DTWEXBGS", 2, "%"), ("美 10 年債", "DGS10", 2, "bp"), ("美 2 年債", "DGS2", 2, "bp"),
+                ("VIX", "VIXCLS", 2, "%"), ("WTI 原油", "DCOILWTICO", 2, "%"), ("比特幣", "CBBTCUSD", 0, "%"),
+                ("美元/台幣", "DEXTAUS", 3, "%"), ("美元/日圓", "DEXJPUS", 2, "%"), ("歐元/美元", "DEXUSEU", 4, "%")]
+    prev = previous_data()
     ticker = []
     for name, sid, dec, unit in tick_def:
+        if sid in missing:
+            ticker += [t for t in prev.get("ticker", []) if t["k"] == sid]
+            continue
         (d, v), (_, p) = S[sid][-1], S[sid][-2]
         chg = round((v - p) * 100) if unit == "bp" else r((v / p - 1) * 100)
-        ticker.append({"k": sid, "n": name, "v": v, "c": chg, "u": unit, "dec": dec, "d": d.isoformat()})
+        ticker.append({"k": sid, "n": name, "v": round(v, 4), "c": chg, "u": unit, "dec": dec, "d": d.isoformat()})
 
     perf_def = [("S&P 500", "SP500", 1), ("那斯達克", "NASDAQCOM", 1), ("道瓊", "DJIA", 1), ("日經 225", "NIKKEI225", 1),
+                ("台股加權", "TAIEX", 1), ("黃金", "GOLD", 1),
                 ("WTI 原油", "DCOILWTICO", 1), ("比特幣", "CBBTCUSD", 1), ("美元廣義指數", "DTWEXBGS", 1),
                 ("新台幣", "DEXTAUS", -1), ("日圓", "DEXJPUS", -1), ("歐元", "DEXUSEU", 1)]
     perf = []
     for name, sid, sign in perf_def:
+        if sid in missing:
+            perf += [p for p in prev.get("perf", []) if p["n"] == name]
+            continue
         rows = S[sid]
         d, v = rows[-1]
         out = []

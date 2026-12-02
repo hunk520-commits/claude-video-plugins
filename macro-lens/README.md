@@ -1,6 +1,6 @@
 # 宏觀透鏡：財經觀察面板
 
-靜態網頁儀表板，數據來自 FRED（聖路易聯邦準備銀行經濟資料庫），不需建置工具，可直接部署到 GitHub Pages、Netlify 或 Vercel。
+靜態網頁儀表板，數據來自 FRED（聖路易聯邦準備銀行經濟資料庫）、臺灣證券交易所與 Yahoo Finance，不需建置工具，可直接部署到 GitHub Pages、Netlify 或 Vercel。
 
 ## 檔案
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | `index.html` | 儀表板頁面 |
 | `data/fred.js` | 由腳本產生的 FRED 資料（`window.FRED_DATA`） |
-| `scripts/fetch_fred.py` | 下載 FRED 數列並計算指標，只用 Python 標準函式庫 |
+| `scripts/fetch_fred.py` | 下載 FRED、證交所、Yahoo 資料並計算指標，只用 Python 標準函式庫 |
 | `../.github/workflows/update-fred.yml` | 平日每天 22:17 UTC 自動更新資料並提交 |
 
 ## 更新資料
@@ -23,17 +23,17 @@ python3 macro-lens/scripts/fetch_fred.py
 
 | 區塊 | FRED 數列 |
 | --- | --- |
-| 行情列 | SP500、NASDAQCOM、DJIA、NIKKEI225、DTWEXBGS、DGS10、DGS2、VIXCLS、DCOILWTICO、CBBTCUSD、DEXTAUS、DEXJPUS、DEXUSEU |
+| 行情列 | 台股加權（證交所）、黃金（Yahoo：GC=F）、SP500、NASDAQCOM、DJIA、NIKKEI225、DTWEXBGS、DGS10、DGS2、VIXCLS、DCOILWTICO、CBBTCUSD、DEXTAUS、DEXJPUS、DEXUSEU |
 | 關鍵指標 | CPIAUCSL、PCEPILFE、DFEDTARU、UNRATE、T10Y2Y、VIXCLS |
 | 政策利率與通膨 | DFEDTARU、CPIAUCSL（近 10 年月資料） |
 | 殖利率曲線 | DGS3MO、DGS6MO、DGS1、DGS2、DGS3、DGS5、DGS7、DGS10、DGS20、DGS30 |
-| 資產表現 | 行情列的指數、商品與匯率數列 |
+| 資產表現 | 行情列的指數、商品與匯率數列（含台股、黃金） |
 | 風險溫度計 | VIX、高收益債利差、S&P 500 相對 125 日均線、美元 1 個月變動，各取過去 5 年百分位 |
 | 美國經濟數據 | PAYEMS、UNRATE、ICSA、CPIAUCSL、CPILFESL、PCEPILFE、A191RL1Q225SBEA、RSAFS、INDPRO、UMCSENT、MORTGAGE30US、BAMLH0A0HYM2 |
 
 標題、導言與「本週觀察重點」由數據自動產生。
 
-**仍為示範內容：** 美股類股熱度、即將公布的行事曆（FRED 沒有這些資料）。台股加權指數與黃金價格 FRED 也沒有，所以沒有列入。
+**仍為示範內容：** 美股類股熱度、即將公布的行事曆（FRED 沒有這些資料）。台股加權指數取自證交所每月成交資訊（FMTQIK），黃金為 COMEX 黃金期貨收盤價（Yahoo Finance 非官方 API）。這兩個來源若當天抓取失敗，會沿用上一次的數值，不影響其他資料更新。
 
 ## 注意
 
