@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>宏觀透鏡財經面板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a weekly macro briefing page read by investors
+   IDEA the leader page of a financial weekly: red tab, headline as the finding, panels divided by fine rules
+   PICTURE policy rate vs CPI over time, the gap between them shaded as the real rate
+   COLOUR white ground, ink #121212, red tab, slate for data, pale blue-grey panels; Taiwan convention red up / green down
+   TYPE Source Serif 4 / Noto Serif TC display + Inter / Noto Sans TC text
+   LAYOUT laptop: ticker, headline + KPI, main chart 2/3 with yield curve 1/3; phone: single column in the same order */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8edf0);--mut:light-dark(#5b6770,#9aa8b0);
+--rule:light-dark(#d5dcdf,#2a3a42);--panel:light-dark(#e3ecf0,#17242b);--red:light-dark(#e3120b,#ff5a4e);
+--slate:light-dark(#2e6f8e,#6fb1d1);--up:light-dark(#d1170e,#ff6b5f);--down:light-dark(#13824a,#3fcf86);--grey:light-dark(#9aa5ab,#5d6d75)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:"Source Serif 4","Noto Serif TC",Georgia,serif;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4vw,46px);max-width:20ch;text-wrap:balance}
+h2{font-size:22px}
+h3{font-size:17px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mut{color:var(--mut)}
+.up{color:var(--up)}.down{color:var(--down)}
+header.top{border-bottom:1px solid var(--rule)}
+.mast{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-block:14px}
+.tab{background:var(--red);color:#fff;font:700 15px/1 "Source Serif 4","Noto Serif TC",serif;padding:10px 12px 9px}
+.mast .name{font:600 18px/1.2 "Source Serif 4","Noto Serif TC",serif}
+.mast .meta{margin-left:auto;font-size:13px;color:var(--mut);display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--grey);display:inline-block}
+.dot.live{background:var(--down)}
+.ticker{border-bottom:1px solid var(--rule);overflow-x:auto;scrollbar-width:none}
+.ticker ul{list-style:none;margin:0;padding:10px 0;display:flex;gap:28px;width:max-content}
+.ticker li{display:flex;gap:8px;align-items:baseline;font-size:14px}
+.ticker b{font-weight:600}
+.lead{display:grid;gap:24px;padding-block:28px 20px;border-bottom:1px solid var(--rule)}
+.lead p{margin:12px 0 0;font-size:17px;max-width:62ch;color:var(--mut)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:0;border-top:2px solid var(--ink)}
+.kpi{padding:12px 14px 12px 0;border-bottom:1px solid var(--rule)}
+.kpi .l{font-size:13px;color:var(--mut)}
+.kpi .v{font:700 clamp(26px,3vw,34px)/1.1 "Source Serif 4",serif;margin-top:4px}
+.kpi .c{font-size:13px;margin-top:2px}
+@media(min-width:960px){.lead{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:end}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.grid{display:grid;gap:0 32px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.g11{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+section.p{padding-block:22px;border-bottom:1px solid var(--rule);display:flex;flex-direction:column}
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.sub{font-size:14px;color:var(--mut);margin:4px 0 10px}
+.seg{display:inline-flex;border:1px solid var(--rule)}
+.seg button{font:500 13px Inter,"Noto Sans TC",sans-serif;background:none;color:var(--mut);border:0;padding:7px 12px;min-height:36px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:2px solid var(--slate);outline-offset:1px}
+.fig{position:relative;min-height:320px;flex:1}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,"Noto Sans TC",sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.key i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr) 4.5em;gap:7px 12px;align-items:center;font-size:14px}
+.bar{position:relative;height:14px}
+.bar::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--rule)}
+.bar span{position:absolute;top:0;height:100%}
+.bars .val{text-align:right}
+.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5em,1fr));gap:3px}
+.cell{padding:10px;min-height:68px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px}
+.cell b{font-size:17px;font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--mut);text-align:right;padding:8px 6px;border-bottom:1px solid var(--ink);white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid var(--rule);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.cal{list-style:none;margin:0;padding:0}
+.cal li{display:grid;grid-template-columns:4.6em minmax(0,1fr) auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.cal .d{font:700 17px "Source Serif 4",serif}
+.cal .d small{display:block;font:400 12px Inter,"Noto Sans TC",sans-serif;color:var(--mut)}
+.cal .f{font-size:13px;color:var(--mut);text-align:right;white-space:nowrap}
+.tag{font-size:12px;padding:2px 6px;background:var(--panel);margin-right:6px;white-space:nowrap}
+.gauge{background:var(--panel);padding:16px;margin-bottom:14px}
+.gauge .big{font:700 44px/1 "Source Serif 4",serif}
+.track{height:10px;background:linear-gradient(90deg,var(--down),var(--grey),var(--up));position:relative;margin:12px 0 6px}
+.track i{position:absolute;top:-5px;width:3px;height:20px;background:var(--ink)}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.rows{display:grid;grid-template-columns:max-content minmax(0,1fr) 3em;gap:8px 12px;align-items:center;font-size:14px}
+.rows .m{height:6px;background:var(--panel)}
+.rows .m span{display:block;height:100%;background:var(--slate)}
+.notes{margin:0;padding:0;list-style:none;counter-reset:n}
+.notes li{padding:12px 0;border-bottom:1px solid var(--rule)}
+.notes b{display:block;font:700 17px "Source Serif 4","Noto Serif TC",serif;margin-bottom:4px}
+footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.fig{min-height:260px}.mast .meta{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap mast">
+    <span class="tab">宏觀透鏡</span>
+    <span class="name">財經觀察面板</span>
+    <span class="meta"><span class="dot" id="dot"></span><span id="status">示範數據</span> · <span id="asof"></span></span>
+  </div>
+  <div class="ticker"><div class="wrap"><ul id="ticker"></ul></div></div>
+</header>
+
+<main class="wrap">
+  <div class="lead">
+    <div>
+      <h1>通膨回落到 2.4%，實質利率仍為正，降息空間還在</h1>
+      <p>聯準會今年三度降息後政策利率來到 3.25%，仍高於通膨近一個百分點。殖利率曲線重新變陡，風險資產偏多，但美元與長債的走勢顯示市場對明年景氣仍有分歧。</p>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+
+  <div class="grid g21">
+    <section class="p">
+      <div class="ph">
+        <div><h2>政策利率與通膨</h2><div class="sub">美國聯邦基金利率上限 vs. CPI 年增率，月資料（%）</div></div>
+        <div class="seg" role="group" aria-label="期間" id="rangeSeg">
+          <button data-r="12" aria-pressed="false">1 年</button><button data-r="36" aria-pressed="true">3 年</button><button data-r="999" aria-pressed="false">全部</button>
+        </div>
+      </div>
+      <div class="key"><span><i style="background:var(--slate)"></i>聯邦基金利率</span><span><i style="background:var(--red)"></i>CPI 年增率</span><span><i style="background:color-mix(in srgb,var(--slate) 22%,transparent);height:10px"></i>實質利率</span></div>
+      <div class="fig" id="rateFig"><svg></svg></div>
+    </section>
+    <section class="p">
+      <h2>美債殖利率曲線</h2>
+      <div class="sub">當前 vs. 一年前（%）</div>
+      <div class="key"><span><i style="background:var(--red)"></i>當前</span><span><i style="background:var(--grey)"></i>一年前</span></div>
+      <div class="fig" id="curveFig"><svg></svg></div>
+      <div class="sub" id="curveNote" style="margin:8px 0 0"></div>
+    </section>
+  </div>
+
+  <div class="grid g11">
+    <section class="p">
+      <div class="ph">
+        <h2>資產表現</h2>
+        <div class="seg" role="group" aria-label="報酬期間" id="perfSeg">
+          <button data-k="0" aria-pressed="false">1 個月</button><button data-k="1" aria-pressed="true">今年以來</button><button data-k="2" aria-pressed="false">1 年</button>
+        </div>
+      </div>
+      <div class="sub" id="perfSub"></div>
+      <div class="bars" id="bars"></div>
+    </section>
+    <section class="p">
+      <h2>美股類股熱度</h2>
+      <div class="sub">標普 500 十一大類股，近 1 個月報酬</div>
+      <div class="heat" id="heat"></div>
+    </section>
+  </div>
+
+  <section class="p">
+    <h2>主要經濟體快照</h2>
+    <div class="sub">實質 GDP 年增、CPI 年增、政策利率、10 年期公債殖利率（%）與本幣兌美元今年以來變動</div>
+    <div class="scroll"><table id="macro"><thead><tr><th>經濟體</th><th>GDP</th><th>CPI</th><th>政策利率</th><th>10 年債</th><th>匯率 YTD</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <div class="grid g11">
+    <section class="p">
+      <h2>未來兩週重要事件</h2>
+      <div class="sub">市場預期值為示範</div>
+      <ul class="cal" id="cal"></ul>
+    </section>
+    <section class="p">
+      <h2>風險溫度計</h2>
+      <div class="sub">綜合五項指標，0 為極度恐慌、100 為極度貪婪</div>
+      <div class="gauge">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><span class="big num" id="gVal"></span><b id="gLab"></b></div>
+        <div class="track"><i id="gPin"></i></div>
+        <div class="scale"><span>恐慌</span><span>中性</span><span>貪婪</span></div>
+      </div>
+      <div class="rows" id="gRows"></div>
+    </section>
+  </div>
+
+  <section class="p">
+    <h2>本週觀察重點</h2>
+    <ol class="notes">
+      <li><b>非農就業是降息節奏的關鍵</b>失業率已升至 4.3%，若新增就業低於 5 萬人，市場對明年第一季再降息的押注將升溫，短天期殖利率可能進一步下滑。</li>
+      <li><b>殖利率曲線轉陡，留意長債供給</b>10 年與 2 年利差擴大到 60 個基點，主因是短端隨降息下行、長端受財政赤字支撐，長天期債券的價格波動仍大。</li>
+      <li><b>台股由 AI 供應鏈領漲，集中度偏高</b>加權指數今年以來漲幅領先主要市場，但漲幅集中在少數權值股，新台幣走強也壓縮出口商匯兌收益。</li>
+    </ol>
+  </section>
+</main>
+
+<footer class="wrap">示範數據：除匯率與比特幣在可連線時取自 Frankfurter 與 CoinGecko 公開 API 外，所有數字皆為示範用途，非即時報價，不構成投資建議。</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=2)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sgn=(v,d=2,u='%')=>(v>0?'▲ +':v<0?'▼ ':'— ')+fmt(v,d)+u;
+const cls=v=>v>0?'up':v<0?'down':'mut';
+$('#asof').textContent='截至 2026/12/02';
+
+const TICK=[
+ {k:'spx',n:'標普 500',v:6812.4,c:0.42,d:1},{k:'ndx',n:'那斯達克',v:23540.1,c:0.67,d:1},{k:'twii',n:'台股加權',v:27388.6,c:1.05,d:1},
+ {k:'n225',n:'日經 225',v:49870.3,c:-0.38,d:1},{k:'dxy',n:'美元指數',v:99.42,c:-0.21,d:2},{k:'us10',n:'美 10 年債',v:4.02,c:-3,d:2,u:'%',cu:'bp'},
+ {k:'gold',n:'黃金',v:4185.2,c:0.86,d:1},{k:'wti',n:'WTI 原油',v:61.8,c:-1.12,d:2},{k:'btc',n:'比特幣',v:91250,c:2.31,d:0},
+ {k:'twd',n:'美元/台幣',v:30.62,c:-0.18,d:3},{k:'jpy',n:'美元/日圓',v:154.9,c:0.12,d:2},{k:'eur',n:'歐元/美元',v:1.162,c:0.09,d:4}];
+const drawTicker=()=>{$('#ticker').innerHTML=TICK.map(t=>`<li><b>${esc(t.n)}</b><span class="num">${fmt(t.v,t.d)}${t.u||''}</span><span class="num ${cls(t.c)}">${t.cu?(t.c>0?'+':'')+t.c+' bp':(t.c>0?'+':'')+fmt(t.c)+'%'}</span></li>`).join('')};
+drawTicker();
+
+// [label, value, unit shown after value, change, change decimals, change unit, comparison]
+const KPI=[['CPI 年增率','2.4','%',-0.1,1,' 個百分點','較上月'],['核心 PCE','2.6','%',-0.1,1,' 個百分點','較上月'],['聯邦基金利率','3.25','%',-0.25,2,' 個百分點','上次會議'],
+ ['失業率','4.3','%',0.1,1,' 個百分點','較上月'],['10 年 − 2 年利差','+60',' bp',8,0,' bp','較上月'],['VIX 波動率','15.8','',-1.2,1,'','較上週']];
+$('#kpis').innerHTML=KPI.map(([l,v,u,c,d,cu,w])=>`<div class="kpi"><div class="l">${l}</div><div class="v num">${v}${u}</div><div class="c"><span class="num ${cls(c)}">${c>0?'▲':c<0?'▼':'—'} ${fmt(Math.abs(c),d)}${cu}</span> <span class="mut">${w}</span></div></div>`).join('');
+
+// monthly series from 2021-12 to 2026-10
+const CPI=[7.0,7.5,7.9,8.5,8.3,8.6,9.1,8.5,8.3,8.2,7.7,7.1,6.5,6.4,6.0,5.0,4.9,4.0,3.0,3.2,3.7,3.7,3.2,3.1,3.4,3.1,3.2,3.5,3.4,3.3,3.0,2.9,2.5,2.4,2.6,2.7,2.9,3.0,2.8,2.4,2.3,2.4,2.7,2.7,2.9,3.0,3.0,2.9,2.8,2.7,2.7,2.6,2.6,2.5,2.5,2.6,2.5,2.4,2.4];
+const FF=[];{const steps={'2022-3':.5,'2022-5':1,'2022-6':1.75,'2022-7':2.5,'2022-9':3.25,'2022-11':4,'2022-12':4.5,'2023-2':4.75,'2023-3':5,'2023-5':5.25,'2023-7':5.5,'2024-9':5,'2024-11':4.75,'2024-12':4.5,'2025-9':4.25,'2025-10':4,'2025-12':3.75,'2026-3':3.5,'2026-9':3.25};let r=.25;
+ for(let i=0;i<CPI.length;i++){const y=2021+Math.floor((11+i)/12),m=(11+i)%12+1;if(steps[y+'-'+m]!=null)r=steps[y+'-'+m];FF.push({y,m,r,c:CPI[i]})}}
+let range=36;
+const rateFig=$('#rateFig'),rateSvg=rateFig.querySelector('svg');
+const drawRate=()=>{
+ const W=rateFig.clientWidth,H=rateFig.clientHeight,d=FF.slice(-Math.min(range,FF.length)),n=d.length;
+ const L=34,R=W<520?52:96,T=14,B=28,max=Math.ceil(Math.max(...d.map(p=>Math.max(p.r,p.c)))+0.5),step=max>6?2:1;
+ const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(1-v/max)*(H-T-B);
+ let g='';for(let v=0;v<=max;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+ const every=n<=12?(W<520?3:2):n<=36?(W<520?12:6):12;
+ d.forEach((p,i)=>{if((n-1-i)%every===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${p.m===1||n>12?p.y%100+'/'+p.m:p.m+'月'}</text>`});
+ const ffPts=d.map((p,i)=>`${x(i)},${y(p.r)}`).join(' ');
+ const cpiPts=d.map((p,i)=>`${x(i)},${y(p.c)}`).join(' ');
+ const area=ffPts+' '+d.map((p,i)=>`${x(i)},${y(p.c)}`).reverse().join(' ');
+ const ffStep=d.map((p,i)=>i?`H${x(i)}V${y(p.r)}`:`M${x(0)},${y(p.r)}`).join('');
+ const last=d[n-1],real=(last.r-last.c);
+ g+=`<polygon points="${area}" fill="color-mix(in srgb,var(--slate) 18%,transparent)"/>`;
+ g+=`<polyline points="${cpiPts}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>`;
+ g+=`<path d="${ffStep}" fill="none" stroke="var(--slate)" stroke-width="2.5"/>`;
+ g+=`<circle cx="${x(n-1)}" cy="${y(last.c)}" r="4" fill="var(--red)"/><circle cx="${x(n-1)}" cy="${y(last.r)}" r="4" fill="var(--slate)"/>`;
+ const hi=last.r>=last.c,ya=y(last.r)+(hi?-6:14),yb=y(last.c)+(hi?14:-6);
+ g+=`<text x="${x(n-1)+8}" y="${ya}" style="fill:var(--slate);font-weight:600">${last.r.toFixed(2)}%</text><text x="${x(n-1)+8}" y="${yb}" style="fill:var(--red);font-weight:600">${last.c.toFixed(1)}%</text>`;
+ if(W>=520)g+=`<text x="${x(n-1)+8}" y="${(y(last.r)+y(last.c))/2+4}" style="fill:var(--ink)">實質 ${real>0?'+':''}${real.toFixed(2)}</text>`;
+ rateSvg.innerHTML=g};
+const ro1=new ResizeObserver(drawRate);ro1.observe(rateFig);
+$('#rangeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;range=+b.dataset.r;$('#rangeSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawRate()});
+
+const MAT=['3M','6M','1Y','2Y','3Y','5Y','7Y','10Y','20Y','30Y'],NOW=[3.70,3.62,3.50,3.42,3.45,3.58,3.78,4.02,4.55,4.62],AGO=[4.40,4.32,4.20,4.15,4.12,4.10,4.20,4.25,4.62,4.45];
+const curveFig=$('#curveFig'),curveSvg=curveFig.querySelector('svg');
+const drawCurve=()=>{
+ const W=curveFig.clientWidth,H=curveFig.clientHeight,L=34,R=14,T=20,B=28,lo=3,hi=5,n=MAT.length;
+ const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
+ let g='';for(let v=lo;v<=hi;v+=.5)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+ MAT.forEach((m,i)=>{if(W>=360||i%2===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${m}</text>`});
+ g+=`<polyline points="${AGO.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--grey)" stroke-width="2" stroke-dasharray="5 4"/>`;
+ g+=`<polyline points="${NOW.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
+ NOW.forEach((v,i)=>{g+=`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="var(--red)"/>`;if([0,3,7,9].includes(i))g+=`<text x="${x(i)}" y="${y(v)-10}" text-anchor="${i===0?'start':i===9?'end':'middle'}" style="fill:var(--ink)">${v.toFixed(2)}</text>`});
+ curveSvg.innerHTML=g};
+const ro2=new ResizeObserver(drawCurve);ro2.observe(curveFig);
+$('#curveNote').textContent=`2 年期一年來下滑 ${Math.round((AGO[3]-NOW[3])*100)} bp，10 年期僅下滑 ${Math.round((AGO[7]-NOW[7])*100)} bp，曲線由平轉陡。`;
+
+const PERF=[['台股加權',[3.8,28.6,31.2]],['黃金',[2.1,59.4,61.0]],['那斯達克',[2.9,21.7,24.3]],['標普 500',[1.6,15.8,17.1]],['日經 225',[-1.4,24.9,27.5]],
+ ['歐洲 STOXX 600',[0.8,11.2,12.4]],['新興市場',[1.2,26.3,28.0]],['美國長債',[1.9,4.1,2.6]],['比特幣',[-8.7,-2.4,-5.1]],['WTI 原油',[-3.6,-13.8,-11.2]],['美元指數',[-0.6,-8.4,-6.9]]];
+const PL=['近 1 個月','今年以來','近 1 年'];let pk=1;
+const drawPerf=()=>{const rows=PERF.map(([n,v])=>[n,v[pk]]).sort((a,b)=>b[1]-a[1]),m=Math.max(...rows.map(r=>Math.abs(r[1])));
+ $('#perfSub').textContent=`${PL[pk]}報酬（%），以當地貨幣計價`;
+ $('#bars').innerHTML=rows.map(([n,v])=>{const w=Math.abs(v)/m*50;return `<span>${esc(n)}</span><span class="bar"><span style="${v>=0?'left:50%':'right:50%'};width:${w}%;background:var(${v>=0?'--up':'--down'})"></span></span><span class="val num ${cls(v)}">${v>0?'+':''}${v.toFixed(1)}%</span>`}).join('')};
+drawPerf();
+$('#perfSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pk=+b.dataset.k;$('#perfSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawPerf()});
+
+const SEC=[['資訊科技',4.2],['通訊服務',3.1],['金融',2.4],['非必需消費',1.8],['工業',1.1],['公用事業',0.9],['原物料',-0.4],['醫療保健',-0.6],['必需消費',-1.2],['房地產',-1.5],['能源',-2.8]];
+$('#heat').innerHTML=SEC.map(([n,v])=>{const p=Math.min(Math.abs(v)/4.5,1)*70+10,strong=p>45;return `<div class="cell" style="background:color-mix(in srgb,var(${v>=0?'--up':'--down'}) ${p}%,var(--panel));color:${strong?'#fff':'var(--ink)'}"><span>${n}</span><b class="num">${v>0?'+':''}${v.toFixed(1)}%</b></div>`}).join('');
+
+const MAC=[['美國',1.9,2.4,'3.25',4.02,null],['歐元區',1.1,2.1,'2.00',2.68,6.1],['日本',0.8,2.6,'0.75',1.85,-1.2],['中國',4.7,0.2,'1.40',1.82,1.9],['台灣',3.6,1.6,'2.00',1.42,4.8],['英國',1.2,3.4,'3.75',4.45,3.0]];
+$('#macro tbody').innerHTML=MAC.map(([n,g,c,p,t,fx])=>`<tr><td>${n}</td><td class="num">${g.toFixed(1)}</td><td class="num">${c.toFixed(1)}</td><td class="num">${p}</td><td class="num">${t.toFixed(2)}</td><td class="num ${fx==null?'mut':cls(fx)}">${fx==null?'基準':(fx>0?'+':'')+fx.toFixed(1)+'%'}</td></tr>`).join('');
+
+const CAL=[['12/04','週五','美國','11 月非農就業人數','預期 +4.5 萬'],['12/10','週四','美國','11 月 CPI 年增率','預期 2.4%'],['12/16','週三','美國','FOMC 利率決議','預期維持 3.25%'],
+ ['12/17','週四','歐元區','歐洲央行利率決議','預期維持 2.00%'],['12/17','週四','台灣','央行理監事會','預期維持 2.00%'],['12/18','週五','日本','日銀利率決議','預期升至 1.00%'],['12/23','週三','美國','11 月核心 PCE','預期 2.6%']];
+$('#cal').innerHTML=CAL.map(([d,w,r,e,f])=>`<li><span class="d num">${d}<small>${w}</small></span><span><span class="tag">${r}</span>${e}</span><span class="f">${f}</span></li>`).join('');
+
+const G=[['VIX 波動率',64],['高收益債利差',71],['股市動能',68],['美元走勢',55],['避險資產需求',48]];
+const gv=Math.round(G.reduce((s,r)=>s+r[1],0)/G.length);
+$('#gVal').textContent=gv;$('#gLab').textContent=gv>=75?'極度貪婪':gv>=55?'偏貪婪':gv>45?'中性':gv>25?'偏恐慌':'極度恐慌';
+$('#gPin').style.left=`calc(${gv}% - 1.5px)`;
+$('#gRows').innerHTML=G.map(([n,v])=>`<span>${n}</span><span class="m"><span style="width:${v}%"></span></span><span class="num" style="text-align:right">${v}</span>`).join('');
+
+// optional live data; falls back silently to sample values
+const live=[];
+const setLive=()=>{if(!live.length)return;$('#dot').classList.add('live');$('#status').textContent='即時：'+live.join('、');drawTicker()};
+fetch('https://api.frankfurter.app/latest?from=USD&to=TWD,JPY,EUR').then(r=>r.ok?r.json():Promise.reject()).then(j=>{
+ const f=k=>TICK.find(t=>t.k===k);if(j.rates.TWD)f('twd').v=j.rates.TWD;if(j.rates.JPY)f('jpy').v=j.rates.JPY;if(j.rates.EUR)f('eur').v=1/j.rates.EUR;
+ ['twd','jpy','eur'].forEach(k=>f(k).c=0);live.push('匯率');setLive()}).catch(()=>{});
+fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true').then(r=>r.ok?r.json():Promise.reject()).then(j=>{
+ const t=TICK.find(t=>t.k==='btc');t.v=j.bitcoin.usd;t.c=+j.bitcoin.usd_24h_change.toFixed(2);live.push('比特幣');setLive()}).catch(()=>{});
+}
+</script>
+</body>
+</html>
