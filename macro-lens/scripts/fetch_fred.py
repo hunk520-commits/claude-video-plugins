@@ -4,8 +4,8 @@
 Sources (no API keys needed), standard library only:
 - FRED public CSV endpoint: US macro, rates, US/Japan indices, FX, oil, bitcoin
 - Taiwan Stock Exchange (TWSE): TAIEX daily close
-- Yahoo Finance chart API: COMEX gold futures (GC=F)
-TAIEX and gold are optional: if their source fails, the previous values are kept.
+- Yahoo Finance chart API: COMEX gold futures (GC=F), SPDR sector ETFs
+TAIEX, gold and sectors are optional: if their source fails, the previous values are kept.
 Run:  python3 macro-lens/scripts/fetch_fred.py
 """
 import csv
@@ -243,6 +243,23 @@ def main():
         {"n": "美元 1 個月走勢", "s": round(100 - pct_rank(uch[-1][1], uch5)), "x": f"{uch[-1][1] * 100:+.1f}%"},
     ]
 
+    # S&P 500 sectors via SPDR sector ETFs: 1-day, 1-month and year-to-date returns
+    sector_def = [("資訊科技", "XLK"), ("通訊服務", "XLC"), ("非必需消費", "XLY"), ("金融", "XLF"), ("工業", "XLI"),
+                  ("醫療保健", "XLV"), ("必需消費", "XLP"), ("能源", "XLE"), ("公用事業", "XLU"), ("原物料", "XLB"),
+                  ("房地產", "XLRE")]
+    try:
+        sectors = []
+        for name, sym in sector_def:
+            rows = fetch_yahoo(sym)
+            d, v = rows[-1]
+            refs = [rows[-2][1], at_or_before(rows, d - dt.timedelta(days=30))[1],
+                    at_or_before(rows, dt.date(d.year - 1, 12, 31))[1]]
+            sectors.append({"n": name, "s": sym, "v": [r((v / b - 1) * 100, 1) for b in refs], "d": d.isoformat()})
+            time.sleep(0.5)
+    except Exception as e:
+        print(f"warning: sectors unavailable ({e}); keeping previous values")
+        sectors = prev.get("sectors", [])
+
     def row(name, series, unit, dec, kind="level"):
         rows = series
         if kind == "diff":
@@ -266,7 +283,7 @@ def main():
     ]
 
     data = {"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "kpis": kpis, "rates": rates,
-            "curve": curve, "ticker": ticker, "perf": perf, "risk": risk, "us": us}
+            "curve": curve, "ticker": ticker, "perf": perf, "risk": risk, "us": us, "sectors": sectors}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("window.FRED_DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n",
                    encoding="utf-8")

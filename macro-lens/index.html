@@ -69,7 +69,9 @@ svg text{font:13px Inter,"Noto Sans TC",sans-serif;fill:var(--mut);paint-order:s
 .bar::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--rule)}
 .bar span{position:absolute;top:0;height:100%}
 .bars .val{text-align:right}
-.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5em,1fr));gap:3px}
+.heat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.heat .cell:first-child{grid-column:span 2}
+@media(min-width:720px){.heat{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .cell{padding:10px;min-height:68px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px}
 .cell b{font-size:17px;font-weight:600}
 .scroll{overflow-x:auto}
@@ -187,13 +189,19 @@ footer{padding-block:20px 36px;font-size:13px;color:var(--mut)}
   </div>
 
   <section class="p">
-    <h2>美股類股熱度</h2>
-    <div class="sub">示範數據：FRED 不提供類股報酬，此區需另接行情來源</div>
+    <div class="ph">
+      <h2>美股類股熱度</h2>
+      <div class="seg" role="group" aria-label="類股報酬期間" id="secSeg">
+        <button data-k="0" aria-pressed="false">1 日</button><button data-k="1" aria-pressed="true">1 個月</button><button data-k="2" aria-pressed="false">今年以來</button>
+      </div>
+    </div>
+    <div class="sub" id="secSub"></div>
     <div class="heat" id="heat"></div>
+    <div class="src">Yahoo Finance：SPDR 類股 ETF（XLK、XLC、XLY、XLF、XLI、XLV、XLP、XLE、XLU、XLB、XLRE）收盤價</div>
   </section>
 </main>
 
-<footer class="wrap">資料來源：Federal Reserve Bank of St. Louis（FRED）；台股加權指數為臺灣證券交易所；黃金為 COMEX 黃金期貨收盤價，取自 Yahoo Finance。各數列公布時間不同，每項數字以其資料期間為準。類股熱度與行事曆為示範內容。不構成投資建議。</footer>
+<footer class="wrap">資料來源：Federal Reserve Bank of St. Louis（FRED）；台股加權指數為臺灣證券交易所；黃金為 COMEX 黃金期貨收盤價，取自 Yahoo Finance。各數列公布時間不同，每項數字以其資料期間為準。美股類股為 SPDR 類股 ETF，取自 Yahoo Finance。行事曆為預估日期。不構成投資建議。</footer>
 
 <script src="data/fred.js"></script>
 <script>
@@ -207,9 +215,7 @@ const ym=s=>s.slice(0,4)+'/'+s.slice(5,7);
 const md=s=>+s.slice(5,7)+'/'+ +s.slice(8,10);
 const D=window.FRED_DATA;
 
-// sample sections (not available on FRED)
-const SEC=[['資訊科技',4.2],['通訊服務',3.1],['金融',2.4],['非必需消費',1.8],['工業',1.1],['公用事業',0.9],['原物料',-0.4],['醫療保健',-0.6],['必需消費',-1.2],['房地產',-1.5],['能源',-2.8]];
-$('#heat').innerHTML=SEC.map(([n,v])=>{const p=Math.min(Math.abs(v)/4.5,1)*70+10;return `<div class="cell" style="background:color-mix(in srgb,var(${v>=0?'--up':'--down'}) ${p}%,var(--panel));color:${p>45?'#fff':'var(--ink)'}"><span>${n}</span><b class="num">${v>0?'+':''}${v.toFixed(1)}%</b></div>`}).join('');
+// sample section (no free official source for event dates)
 const CAL=[['12/04','週五','美國','11 月就業報告（非農、失業率）'],['12/09','週三','美國','FOMC 利率決議'],['12/10','週四','美國','11 月 CPI'],
  ['12/17','週四','歐元區','歐洲央行利率決議'],['12/18','週五','日本','日銀利率決議'],['12/23','週三','美國','11 月 PCE 物價']];
 $('#cal').innerHTML=CAL.map(([d,w,r,e])=>`<li><span class="d num">${d}<small>${w}</small></span><span><span class="tag">${r}</span>${e}</span><span></span></li>`).join('');
@@ -285,6 +291,15 @@ $('#perfSeg').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('#gVal').textContent=riskScore;$('#gLab').textContent=riskLab;
 $('#gPin').style.left=`calc(${riskScore}% - 1.5px)`;
 $('#gRows').innerHTML=D.risk.map(r=>`<span>${esc(r.n)}<br><small class="mut">${esc(r.x)}</small></span><span class="m"><span style="width:${r.s}%"></span></span><span class="num" style="text-align:right">${r.s}</span>`).join('');
+
+const SL=['前一交易日','近 1 個月','今年以來'];let sk=1;
+const drawSec=()=>{const rows=(D.sectors||[]).filter(x=>x.v[sk]!=null).sort((a,b)=>b.v[sk]-a.v[sk]);
+ if(!rows.length){$('#secSub').textContent='暫無類股資料';$('#heat').innerHTML='';return}
+ const m=Math.max(...rows.map(x=>Math.abs(x.v[sk])))||1;
+ $('#secSub').textContent=`標普 500 十一大類股${SL[sk]}報酬，截至 ${rows[0].d.replace(/-/g,'/')}，以類股 ETF 計算`;
+ $('#heat').innerHTML=rows.map(x=>{const v=x.v[sk],p=Math.abs(v)/m*70+10;return `<div class="cell" style="background:color-mix(in srgb,var(${v>=0?'--up':'--down'}) ${p}%,var(--panel));color:${p>45?'#fff':'var(--ink)'}"><span>${esc(x.n)} <small style="opacity:.75">${esc(x.s)}</small></span><b class="num">${v>0?'+':''}${v.toFixed(1)}%</b></div>`}).join('')};
+drawSec();
+$('#secSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sk=+b.dataset.k;$('#secSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawSec()});
 
 $('#us tbody').innerHTML=D.us.map(r=>{const c=+(r.v-r.p).toFixed(4),dt=r.d.slice(8)==='01'?ym(r.d):r.d.replace(/-/g,'/');
  return `<tr><td>${esc(r.n)}</td><td class="num">${fmt(r.v,r.dec)}${r.u}</td><td class="num mut">${fmt(r.p,r.dec)}${r.u}</td><td class="num ${cls(c)}">${c>0?'+':''}${fmt(c,r.dec)}</td><td class="num mut">${dt}</td></tr>`}).join('');
