@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台股籌碼追蹤：法人資金流向與大戶持股</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e4e4e0;--buy:#c8302c;--sell:#1f8a4c;--accent:#2b5fd9}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1e1e21;--ink:#ececee;--muted:#9a9aa0;--line:#2e2e33;--buy:#ff6b63;--sell:#4cc38a;--accent:#7aa2ff}}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{padding:20px 24px 8px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--muted)}
+nav{display:flex;gap:6px;padding:8px 24px;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line)}
+nav button,.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer;font-size:14px}
+nav button.on,.seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+main{padding:16px 24px 40px;max-width:1280px}section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;overflow-x:auto}
+.card h2{font-size:16px;margin:0 0 10px}.note{color:var(--muted);font-size:12.5px;line-height:1.6}
+.seg{display:inline-flex;gap:4px;margin:0 8px 10px 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:12.5px;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--card)}
+td.l,th.l{text-align:left}.buy{color:var(--buy)}.sell{color:var(--sell)}
+.bar{display:flex;align-items:center;gap:6px;justify-content:flex-end}.bar i{display:inline-block;height:8px;border-radius:2px}
+.tag{display:inline-block;padding:1px 6px;margin:1px 2px;border-radius:4px;background:var(--bg);border:1px solid var(--line);font-size:12px}
+input[type=text]{font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:240px}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:150px}
+.kpi b{display:block;font-size:20px}.kpi span{color:var(--muted);font-size:12px}
+a.code{color:var(--accent);cursor:pointer;text-decoration:none}
+svg text{fill:var(--muted);font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1>台股籌碼追蹤</h1>
+  <div class="sub" id="asof"></div>
+</header>
+<nav>
+  <button data-t="sec" class="on">類股資金流向</button>
+  <button data-t="str">連續買超</button>
+  <button data-t="stk">個股主力查詢</button>
+  <button data-t="big">400 張大戶</button>
+</nav>
+<main>
+<section id="sec" class="on">
+  <div class="card">
+    <h2>外資、投信的錢放在哪個產業？</h2>
+    <div class="seg" id="secWin"></div><div class="seg" id="secSort"></div>
+    <div id="secTable"></div>
+    <p class="note">金額 = 每日買賣超股數 × 當日收盤價，加總後以億元表示。紅色 = 買超，綠色 = 賣超。只統計上市普通股，不含 ETF。</p>
+  </div>
+</section>
+<section id="str">
+  <div class="card">
+    <h2>連續買超個股</h2>
+    <div class="seg" id="strWho"></div>
+    <div id="strTable"></div>
+    <p class="note">連續天數算到最新交易日為止。「外資連續 / 投信連續」欄正數代表連續買超天數，負數代表連續賣超天數。只列累計買超 100 張以上的股票。</p>
+  </div>
+</section>
+<section id="stk">
+  <div class="card">
+    <h2>個股主力查詢</h2>
+    <input type="text" id="q" placeholder="輸入代號或名稱，例如 2330" list="dl"><datalist id="dl"></datalist>
+    <div id="stkOut"></div>
+  </div>
+</section>
+<section id="big">
+  <div class="card">
+    <h2>400 張以上大戶持股</h2>
+    <div id="bigOut"></div>
+    <p class="note">資料來源：集保結算所股權分散表（每週更新）。400 張以上 = 持股分級 12～15。連增週數 = 400 張以上大戶持股比例連續上升的週數；需每週執行 <code>tdcc-update</code> 累積歷史。</p>
+  </div>
+</section>
+</main>
+<script>
+const D=/*__DATA__*/null;
+const $=s=>document.querySelector(s);
+const num=(v,d=2)=>v==null?'-':(v>0?'+':'')+Number(v).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
+const cls=v=>v>0?'buy':v<0?'sell':'';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('#asof').textContent=`資料日期：${D.asof}（三大法人 ${D.ndays} 個交易日，集保 ${D.tdcc_weeks} 週）`;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on')});
+function seg(el,opts,cur,fn){el.innerHTML='';opts.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;if(k==cur)b.classList.add('on');b.onclick=()=>{[...el.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(k)};el.appendChild(b)})}
+function sortable(t){t.querySelectorAll('th').forEach((th,i)=>th.onclick=()=>{const tb=t.tBodies[0],rows=[...tb.rows],asc=th.dataset.asc!='1';th.dataset.asc=asc?'1':'0';
+ rows.sort((a,b)=>{const x=a.cells[i].dataset.v??a.cells[i].textContent,y=b.cells[i].dataset.v??b.cells[i].textContent;const nx=parseFloat(x),ny=parseFloat(y);const r=isNaN(nx)||isNaN(ny)?x.localeCompare(y,'zh-Hant'):nx-ny;return asc?r:-r});rows.forEach(r=>tb.appendChild(r))})}
+function go(code){document.querySelector('nav button[data-t=stk]').click();$('#q').value=code;showStock(code)}
+window.go=go;
+const codeLink=(c,n)=>`<a class="code" onclick="go('${c}')">${c} ${esc(n)}</a>`;
+
+// 類股
+let win=Object.keys(D.sectors).slice(-1)[0],sortKey='ft';
+seg($('#secWin'),Object.keys(D.sectors).map(w=>[w,`近 ${w} 日`]),win,k=>{win=k;drawSec()});
+seg($('#secSort'),[['ft','外資+投信'],['f','外資'],['t','投信']],sortKey,k=>{sortKey=k;drawSec()});
+function drawSec(){const rows=[...D.sectors[win]];const v=r=>sortKey=='ft'?r.f+r.t:r[sortKey];rows.sort((a,b)=>v(b)-v(a));
+ const mx=Math.max(...rows.map(r=>Math.max(Math.abs(r.f),Math.abs(r.t))),0.01);
+ const bar=x=>`<div class="bar"><span class="${cls(x)}">${num(x)}</span><i style="width:${Math.abs(x)/mx*80}px;background:var(--${x>=0?'buy':'sell'})"></i></div>`;
+ const tops=a=>a.map(([c,n,amt])=>`<span class="tag"><a class="code" onclick="go('${c}')">${esc(n)}</a> ${num(amt)}</span>`).join('')||'-';
+ $('#secTable').innerHTML=`<table><thead><tr><th class="l">產業</th><th>外資(億)</th><th>投信(億)</th><th>外資+投信</th><th>自營商</th><th class="l">外資主要買進</th><th class="l">投信主要買進</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="l">${esc(r.s)}</td><td data-v="${r.f}">${bar(r.f)}</td><td data-v="${r.t}">${bar(r.t)}</td><td data-v="${r.f+r.t}" class="${cls(r.f+r.t)}"><b>${num(r.f+r.t)}</b></td><td data-v="${r.d}" class="${cls(r.d)}">${num(r.d)}</td><td class="l">${tops(r.ft)}</td><td class="l">${tops(r.tt)}</td></tr>`).join('')}</tbody></table>`;
+ sortable($('#secTable table'))}
+drawSec();
+
+// 連續買超
+let who='foreign';
+seg($('#strWho'),[['foreign','外資連買'],['trust','投信連買']],who,k=>{who=k;drawStr()});
+function drawStr(){const rs=D.streak[who];
+ $('#strTable').innerHTML=rs.length?`<table><thead><tr><th class="l">股票</th><th class="l">產業</th><th>連買天數</th><th>累計張數</th><th>累計金額(億)</th><th>外資連續</th><th>投信連續</th><th>收盤</th></tr></thead><tbody>${rs.map(r=>`<tr><td class="l">${codeLink(r.code,r.name)}</td><td class="l">${esc(r.ind)}</td><td><b>${r.n}</b></td><td data-v="${r.lots}">${r.lots.toLocaleString()}</td><td data-v="${r.amt}">${r.amt.toFixed(2)}</td><td class="${cls(r.f)}">${r.f>0?'+':''}${r.f}</td><td class="${cls(r.t)}">${r.t>0?'+':''}${r.t}</td><td>${r.close}</td></tr>`).join('')}</tbody></table>`:'<p class="note">目前沒有符合條件的股票。</p>';
+ const t=$('#strTable table');if(t)sortable(t)}
+drawStr();
+
+// 個股
+$('#dl').innerHTML=Object.entries(D.stocks).map(([c,s])=>`<option value="${c}">${esc(s.n)}</option>`).join('');
+$('#q').oninput=e=>{const v=e.target.value.trim();const hit=D.stocks[v]?v:Object.keys(D.stocks).find(c=>D.stocks[c].n==v);if(hit)showStock(hit)};
+function spark(series,key,label){const w=520,h=110,p=24,vals=series.map(r=>r[key]);const mx=Math.max(...vals.map(Math.abs),1);const bw=(w-p*2)/vals.length;
+ return `<svg width="${w}" height="${h}" role="img" aria-label="${label}"><text x="0" y="12">${label}（張）</text><line x1="${p}" x2="${w-p}" y1="${h/2+6}" y2="${h/2+6}" stroke="var(--line)"/>${vals.map((v,i)=>{const bh=Math.abs(v)/mx*(h/2-14);return `<rect x="${p+i*bw+1}" y="${v>=0?h/2+6-bh:h/2+6}" width="${Math.max(bw-2,1)}" height="${bh}" fill="var(--${v>=0?'buy':'sell'})"><title>${series[i][0]}：${v.toLocaleString()} 張</title></rect>`}).join('')}</svg>`}
+function showStock(code){const s=D.stocks[code];if(!s){$('#stkOut').innerHTML='<p class="note">查無此股（僅含上市普通股、近 20 日有法人資料者）。</p>';return}
+ const sum=(k,n)=>s.s.slice(-n).reduce((a,r)=>a+r[k],0);
+ const kp=(l,v,u='張')=>`<div class="kpi"><span>${l}</span><b class="${cls(v)}">${v>0?'+':''}${v.toLocaleString()} ${u}</b></div>`;
+ const st=n=>n>0?`連買 ${n} 天`:n<0?`連賣 ${-n} 天`:'無連續';
+ let h=`<h2 style="margin-top:14px">${code} ${esc(s.n)} <span class="tag">${esc(s.i)}</span></h2>
+ <div class="kpis">${kp('外資 近5日',sum(1,5))}${kp('投信 近5日',sum(2,5))}${kp('外資 近20日',sum(1,20))}${kp('投信 近20日',sum(2,20))}
+ <div class="kpi"><span>外資連續</span><b class="${cls(s.fs)}">${st(s.fs)}</b></div><div class="kpi"><span>投信連續</span><b class="${cls(s.ts)}">${st(s.ts)}</b></div></div>
+ ${spark(s.s,1,'外資每日買賣超')} ${spark(s.s,2,'投信每日買賣超')}
+ <table><thead><tr><th class="l">日期</th><th>外資</th><th>投信</th><th>自營商</th><th>收盤</th></tr></thead><tbody>${[...s.s].reverse().map(r=>`<tr><td class="l">${r[0]}</td><td class="${cls(r[1])}">${num(r[1],0)}</td><td class="${cls(r[2])}">${num(r[2],0)}</td><td class="${cls(r[3])}">${num(r[3],0)}</td><td>${r[4]}</td></tr>`).join('')}</tbody></table>`;
+ if(s.bh)h+=`<h2 style="margin-top:16px">400 張以上大戶</h2><table><thead><tr><th class="l">日期</th><th>持股比例%</th><th>大戶人數</th></tr></thead><tbody>${[...s.bh].reverse().map(r=>`<tr><td class="l">${r[0]}</td><td>${r[1].toFixed(2)}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table>`;
+ else h+='<p class="note">尚無集保大戶資料（執行 tdcc-update 後重新產生報告）。</p>';
+ $('#stkOut').innerHTML=h}
+
+// 大戶
+$('#bigOut').innerHTML=D.bigs.length?`<table><thead><tr><th class="l">股票</th><th class="l">產業</th><th>400張以上%</th><th>大戶人數</th><th>千張以上%</th><th>連增週數</th><th>期間增減%</th><th class="l">資料日</th></tr></thead><tbody>${D.bigs.map(b=>`<tr><td class="l">${codeLink(b.code,b.name)}</td><td class="l">${esc(b.industry)}</td><td>${b.pct.toFixed(2)}</td><td>${b.holders}</td><td>${b.k_pct.toFixed(2)}</td><td><b>${b.up_weeks}</b></td><td class="${cls(b.chg)}">${num(b.chg)}</td><td class="l">${b.date}</td></tr>`).join('')}</tbody></table>`:'<p class="note">尚無集保資料。請執行 <code>python chip_tracker.py tdcc-update</code>，每週一次。</p>';
+{const t=$('#bigOut table');if(t)sortable(t)}
+</script>
+</body>
+</html>
