@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import gzip
 import html
 import io
 import json
@@ -32,6 +33,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("CHIP_DB", HERE / "data" / "chip.db"))
 INDUSTRY_CSV = HERE / "data" / "industry_map.csv"
+# 每週集保快照 (只存 400 張以上相關分級與合計)，提交進 git 以累積歷史
+TDCC_HISTORY_DIR = Path(os.environ.get("CHIP_TDCC_HISTORY", HERE / "data" / "tdcc_history"))
+HISTORY_LEVELS = (12, 13, 14, 15, 17)
 
 TWSE_T86 = "https://www.twse.com.tw/rwd/zh/fund/T86?date={d}&selectType=ALLBUT0999&response=json"
 TWSE_PRICE = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"
@@ -120,6 +124,7 @@ def db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS fetched (kind TEXT, date TEXT, status TEXT, PRIMARY KEY (kind, date));
         """
     )
+    load_tdcc_history(con)
     return con
 
 
@@ -370,11 +375,53 @@ def cmd_tdcc_update(a):
         except (UnicodeDecodeError, AttributeError):
             continue
     rows = parse_tdcc_csv(text)
+    if not rows:
+        sys.exit("集保資料為空，未寫入")
     con.executemany("INSERT OR REPLACE INTO tdcc VALUES (?,?,?,?,?,?)", rows)
     con.commit()
     dates = sorted({r[0] for r in rows})
     print(f"集保股權分散表：寫入 {len(rows):,} 筆，資料日期 {', '.join(dates)}")
+    for path in save_tdcc_history(rows):
+        print(f"已存歷史快照：{path}")
     print("提示：集保每週五後更新一次，請每週執行一次 tdcc-update 累積歷史，才能計算『連續 N 週』。")
+
+
+def save_tdcc_history(rows) -> list[Path]:
+    """每個資料日存一個 gzip CSV；已存在則覆寫 (同一週重抓結果相同)。"""
+    TDCC_HISTORY_DIR.mkdir(parents=True, exist_ok=True)
+    by = defaultdict(list)
+    for r in rows:
+        if r[2] in HISTORY_LEVELS:
+            by[r[0]].append(r)
+    out = []
+    for d, rs in by.items():
+        path = TDCC_HISTORY_DIR / f"{d}.csv.gz"
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(["date", "code", "level", "holders", "shares", "pct"])
+        w.writerows(sorted(rs, key=lambda r: (r[1], r[2])))
+        # mtime=0 讓同樣內容產生同樣位元組，避免 git 出現無意義變更
+        path.write_bytes(gzip.compress(buf.getvalue().encode("utf-8"), mtime=0))
+        out.append(path)
+    return out
+
+
+def load_tdcc_history(con) -> int:
+    """把 git 裡的歷史快照載入資料庫 (只載入資料庫還沒有的日期)。"""
+    if not TDCC_HISTORY_DIR.exists():
+        return 0
+    have = {r[0] for r in con.execute("SELECT DISTINCT date FROM tdcc")}
+    n = 0
+    for path in sorted(TDCC_HISTORY_DIR.glob("*.csv.gz")):
+        if path.name[:8] in have:
+            continue
+        rdr = csv.reader(io.StringIO(gzip.decompress(path.read_bytes()).decode("utf-8")))
+        next(rdr, None)
+        rows = [(r[0], r[1], int(r[2]), int(r[3]), int(r[4]), float(r[5])) for r in rdr if len(r) >= 6]
+        con.executemany("INSERT OR REPLACE INTO tdcc VALUES (?,?,?,?,?,?)", rows)
+        n += 1
+    con.commit()
+    return n
 
 
 def cmd_industry_refresh(_a):

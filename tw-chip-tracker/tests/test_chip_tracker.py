@@ -6,7 +6,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ["CHIP_DB"] = os.path.join(tempfile.mkdtemp(), "t.db")
+_TMP = tempfile.mkdtemp()
+os.environ["CHIP_DB"] = os.path.join(_TMP, "t.db")
+os.environ["CHIP_TDCC_HISTORY"] = os.path.join(_TMP, "hist")
 import chip_tracker as ct  # noqa: E402
 
 
@@ -133,6 +135,22 @@ class T(unittest.TestCase):
         self.assertEqual(row, (2000, 500))
         self.assertEqual(self.con.execute("SELECT close FROM price WHERE date='20261201' AND code='6488'").fetchone()[0], 500.0)
         self.assertEqual(ct.market_of("6488"), "上櫃")
+
+    def test_tdcc_history_roundtrip(self):
+        import sqlite3
+        rows = ct.parse_tdcc_csv(tdcc_csv("20261204", "9999", 60))
+        paths = ct.save_tdcc_history(rows)
+        self.assertEqual([p.name for p in paths], ["20261204.csv.gz"])
+        again = ct.save_tdcc_history(rows)[0].read_bytes()
+        self.assertEqual(again, paths[0].read_bytes())  # 內容固定，不會產生 git 變更
+        fresh = sqlite3.connect(":memory:")
+        fresh.execute("CREATE TABLE tdcc (date TEXT, code TEXT, level INTEGER, holders INTEGER, shares INTEGER, pct REAL,"
+                      " PRIMARY KEY (date, code, level))")
+        self.assertEqual(ct.load_tdcc_history(fresh), 1)
+        self.assertEqual(ct.load_tdcc_history(fresh), 0)  # 已載入的日期不重複載入
+        s = ct.big_holder_series(fresh, "9999")
+        self.assertAlmostEqual(s[-1][1], 60)
+        self.assertEqual(s[-1][4], 5000)  # 總股東數 (分級 17)
 
 
 if __name__ == "__main__":
