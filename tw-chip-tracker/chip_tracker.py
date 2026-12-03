@@ -671,8 +671,8 @@ def big_holders(con, weeks: int, min_pct: float):
         if last[1] < min_pct or up < weeks:
             continue
         res.append({"code": c, "name": ind.get(c, (c, ""))[0], "industry": ind.get(c, ("", "-"))[1],
-                    "pct": last[1], "holders": last[2], "k_pct": last[3], "up_weeks": up,
-                    "chg": last[1] - base[1], "date": last[0], "weeks_data": len(s)})
+                    "pct": round(last[1], 2), "holders": last[2], "k_pct": round(last[3], 2), "up_weeks": up,
+                    "chg": round(last[1] - base[1], 2), "date": last[0], "weeks_data": len(s)})
     res.sort(key=lambda x: (x["up_weeks"], x["chg"], x["pct"]), reverse=True)
     return res
 
