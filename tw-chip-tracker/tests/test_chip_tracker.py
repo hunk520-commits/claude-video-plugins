@@ -1,3 +1,4 @@
+import gzip
 import json
 import os
 import sys
@@ -9,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 _TMP = tempfile.mkdtemp()
 os.environ["CHIP_DB"] = os.path.join(_TMP, "t.db")
 os.environ["CHIP_TDCC_HISTORY"] = os.path.join(_TMP, "hist")
+os.environ["CHIP_DAILY_DIR"] = os.path.join(_TMP, "daily")
 import chip_tracker as ct  # noqa: E402
 
 
@@ -151,6 +153,37 @@ class T(unittest.TestCase):
         s = ct.big_holder_series(fresh, "9999")
         self.assertAlmostEqual(s[-1][1], 60)
         self.assertEqual(s[-1][4], 5000)  # 總股東數 (分級 17)
+
+    def test_daily_snapshot_roundtrip(self):
+        import sqlite3
+        con = self.con
+        con.execute("INSERT OR REPLACE INTO inst VALUES ('20261203','2330','台積電',1000,-200,30,830)")
+        con.execute("INSERT OR REPLACE INTO inst VALUES ('20261203','6488','環球晶',-500,0,0,-500)")
+        con.execute("INSERT OR REPLACE INTO price VALUES ('20261203','2330',1000.0,123)")
+        con.execute("INSERT OR REPLACE INTO fetched VALUES ('twse','20261203','ok')")
+        con.execute("INSERT OR REPLACE INTO fetched VALUES ('tpex','20261203','ok')")
+        con.commit()
+        try:
+            path = ct.save_daily_snapshot(con, "20261203")
+        finally:
+            for t in ("inst", "price", "fetched"):
+                con.execute(f"DELETE FROM {t} WHERE date='20261203'")
+            con.commit()
+        data = path.read_bytes()
+        self.assertEqual(gzip.compress(gzip.decompress(data), mtime=0), data)  # 固定 mtime，重寫結果相同
+        fresh = sqlite3.connect(":memory:")
+        fresh.executescript("""
+            CREATE TABLE inst (date TEXT, code TEXT, name TEXT, foreign_net INTEGER, trust_net INTEGER,
+                               dealer_net INTEGER, total_net INTEGER, PRIMARY KEY (date, code));
+            CREATE TABLE price (date TEXT, code TEXT, close REAL, volume INTEGER, PRIMARY KEY (date, code));
+            CREATE TABLE fetched (kind TEXT, date TEXT, status TEXT, PRIMARY KEY (kind, date));""")
+        self.assertGreaterEqual(ct.load_daily_history(fresh), 1)
+        self.assertEqual(ct.load_daily_history(fresh), 0)
+        self.assertEqual(fresh.execute("SELECT foreign_net, trust_net FROM inst WHERE date='20261203' AND code='2330'")
+                         .fetchone(), (1000, -200))
+        self.assertEqual(fresh.execute("SELECT close FROM price WHERE date='20261203' AND code='2330'").fetchone(), (1000.0,))
+        self.assertIsNone(fresh.execute("SELECT close FROM price WHERE date='20261203' AND code='6488'").fetchone())
+        self.assertEqual({r[0] for r in fresh.execute("SELECT kind FROM fetched WHERE date='20261203'")}, {"twse", "tpex"})
 
 
 if __name__ == "__main__":

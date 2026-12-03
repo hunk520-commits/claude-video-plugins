@@ -36,6 +36,8 @@ INDUSTRY_CSV = HERE / "data" / "industry_map.csv"
 # 每週集保快照 (只存 400 張以上相關分級與合計)，提交進 git 以累積歷史
 TDCC_HISTORY_DIR = Path(os.environ.get("CHIP_TDCC_HISTORY", HERE / "data" / "tdcc_history"))
 HISTORY_LEVELS = (12, 13, 14, 15, 17)
+# 每日法人買賣超 + 收盤價快照，提交進 git，讓雲端排程每天接續累積
+DAILY_DIR = Path(os.environ.get("CHIP_DAILY_DIR", HERE / "data" / "daily"))
 
 TWSE_T86 = "https://www.twse.com.tw/rwd/zh/fund/T86?date={d}&selectType=ALLBUT0999&response=json"
 TWSE_PRICE = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"
@@ -125,6 +127,7 @@ def db() -> sqlite3.Connection:
         """
     )
     load_tdcc_history(con)
+    load_daily_history(con)
     return con
 
 
@@ -345,9 +348,71 @@ def cmd_update(a):
                     otc = f" 上櫃✗ ({e})"
             if ok:
                 got += 1
+                save_daily_snapshot(con, d)
                 print(f"  {d} 上市✓{otc} ({got}/{a.days})")
         day -= dt.timedelta(days=1)
     print(f"完成，資料庫：{DB_PATH}")
+
+
+DAILY_FIELDS = ["code", "name", "foreign_net", "trust_net", "dealer_net", "total_net", "close", "volume"]
+
+
+def save_daily_snapshot(con, d: str):
+    """把某一天的法人與收盤價寫成 data/daily/<d>.csv.gz；內容沒變就不改檔，避免 git 出現無意義變更。"""
+    srcs = [r[0] for r in con.execute("SELECT kind FROM fetched WHERE date=? AND status='ok' ORDER BY kind", (d,))]
+    rows = con.execute(
+        """SELECT i.code, i.name, i.foreign_net, i.trust_net, i.dealer_net, i.total_net, p.close, p.volume
+           FROM inst i LEFT JOIN price p USING(date, code) WHERE i.date=? ORDER BY i.code""", (d,)).fetchall()
+    if not rows or "twse" not in srcs:
+        return None
+    buf = io.StringIO()
+    buf.write(f"#sources={','.join(srcs)}\n")
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(DAILY_FIELDS)
+    w.writerows(rows)
+    data = gzip.compress(buf.getvalue().encode("utf-8"), mtime=0)
+    DAILY_DIR.mkdir(parents=True, exist_ok=True)
+    path = DAILY_DIR / f"{d}.csv.gz"
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)
+    return path
+
+
+def load_daily_history(con) -> int:
+    """載入 git 裡的每日快照 (資料庫已有完整來源的日期會跳過)。"""
+    if not DAILY_DIR.exists():
+        return 0
+    have = defaultdict(set)
+    for k, d in con.execute("SELECT kind, date FROM fetched WHERE status='ok'"):
+        have[d].add(k)
+    n = 0
+    for path in sorted(DAILY_DIR.glob("*.csv.gz")):
+        d = path.name[:8]
+        lines = gzip.decompress(path.read_bytes()).decode("utf-8").splitlines()
+        srcs = set(lines[0].split("=", 1)[1].split(",")) if lines and lines[0].startswith("#sources=") else {"twse"}
+        if srcs <= have[d]:
+            continue
+        rdr = csv.DictReader(lines[1:])
+        inst, price = [], []
+        for r in rdr:
+            inst.append((d, r["code"], r["name"], int(r["foreign_net"]), int(r["trust_net"]), int(r["dealer_net"]),
+                         int(r["total_net"])))
+            if r["close"] not in ("", "None"):
+                price.append((d, r["code"], float(r["close"]), int(r["volume"] or 0)))
+        con.executemany("INSERT OR REPLACE INTO inst VALUES (?,?,?,?,?,?,?)", inst)
+        con.executemany("INSERT OR REPLACE INTO price VALUES (?,?,?,?)", price)
+        con.executemany("INSERT OR REPLACE INTO fetched VALUES (?, ?, 'ok')", [(k, d) for k in srcs])
+        n += 1
+    con.commit()
+    return n
+
+
+def cmd_export_daily(_a):
+    """把資料庫裡已有的每個交易日都輸出成每日快照。"""
+    con = db()
+    dates = [r[0] for r in con.execute("SELECT DISTINCT date FROM inst ORDER BY date")]
+    n = sum(1 for d in dates if save_daily_snapshot(con, d))
+    print(f"已輸出 {n} 天的每日快照到 {DAILY_DIR}")
 
 
 def parse_tdcc_csv(text: str) -> list[tuple]:
@@ -715,6 +780,9 @@ def main(argv=None):
     s.add_argument("--force", action="store_true", help="重新抓取最新一天")
     s.add_argument("--no-otc", dest="otc", action="store_false", help="不抓上櫃 (櫃買中心) 資料")
     s.set_defaults(fn=cmd_update)
+
+    s = sp.add_parser("export-daily", help="把資料庫裡的交易日輸出成 data/daily 快照 (供 git 保存)")
+    s.set_defaults(fn=cmd_export_daily)
 
     s = sp.add_parser("tdcc-update", help="抓取集保股權分散表 (每週一次)")
     s.add_argument("--file", help="改用已下載的 TDCC CSV 檔")

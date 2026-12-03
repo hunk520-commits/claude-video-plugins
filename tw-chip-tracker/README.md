@@ -38,6 +38,13 @@ python3 chip_tracker.py report --out chip_report.html
 
 `update` 會同時抓上市與上櫃的資料。建議每天收盤後（約 16:30 之後）執行 `update --days 1` 和 `report`，每週六執行一次 `tdcc-update`。
 
+## 歷史資料保存在 git
+
+- `data/daily/<日期>.csv.gz`：每個交易日的三大法人買賣超與收盤價（上市加上櫃），`update` 成功後自動寫入。
+- `data/tdcc_history/<日期>.csv.gz`：每週集保 400 張以上大戶的分級資料，`tdcc-update` 時自動寫入。
+
+程式啟動時會自動把這些檔案載入本機資料庫，所以換一台電腦，或在全新的雲端環境，`git pull` 之後就能接著用，不需要重新抓。雲端排程每天和每週會把新資料提交到 git。
+
 ## 名詞與計算方式
 
 - **外資**：外陸資（不含外資自營商）加上外資自營商的買賣超。
