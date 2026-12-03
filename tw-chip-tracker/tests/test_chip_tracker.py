@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -66,6 +67,72 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(res["2330"]["chg"], 3.5)
         self.assertNotIn("1101", res)  # 只連增 2 週
         self.assertIn("1101", {r["code"] for r in ct.big_holders(self.con, 2, 0)})
+
+    def test_tpex_inst_new_format(self):
+        fields = ["代號", "名稱",
+                  "外資及陸資(不含外資自營商)-買進股數", "外資及陸資(不含外資自營商)-賣出股數", "外資及陸資(不含外資自營商)-買賣超股數",
+                  "外資自營商-買進股數", "外資自營商-賣出股數", "外資自營商-買賣超股數",
+                  "外資及陸資-買進股數", "外資及陸資-賣出股數", "外資及陸資-買賣超股數",
+                  "投信-買進股數", "投信-賣出股數", "投信-買賣超股數",
+                  "自營商(自行買賣)-買進股數", "自營商(自行買賣)-賣出股數", "自營商(自行買賣)-買賣超股數",
+                  "自營商(避險)-買進股數", "自營商(避險)-賣出股數", "自營商(避險)-買賣超股數",
+                  "自營商-買進股數", "自營商-賣出股數", "自營商-買賣超股數", "三大法人買賣超股數合計"]
+        row = ["6488", "環球晶", "0", "0", "1,000", "0", "0", "50", "0", "0", "1,050", "0", "0", "-200",
+               "0", "0", "30", "0", "0", "-10", "0", "0", "20", "870"]
+        got = ct.parse_tpex_inst({"stat": "ok", "tables": [{"fields": fields, "data": [row]}]})
+        self.assertEqual(got, [("6488", "環球晶", 1050, -200, 20, 870)])
+
+    def test_tpex_inst_fields_without_totals(self):
+        fields = ["代號", "名稱", "外資及陸資(不含外資自營商) 買賣超股數", "外資自營商 買賣超股數", "投信 買賣超股數",
+                  "自營商(自行買賣) 買賣超股數", "自營商(避險) 買賣超股數", "三大法人買賣超股數"]
+        row = ["6488", "環球晶", "1,000", "50", "-200", "30", "-10", "870"]
+        got = ct.parse_tpex_inst({"tables": [{"fields": fields, "data": [row]}]})
+        self.assertEqual(got, [("6488", "環球晶", 1050, -200, 20, 870)])
+
+    def test_tpex_inst_old_positional(self):
+        row = ["6488", "環球晶"] + ["0"] * 8 + ["1,050"] + ["0", "0", "-200"] + ["0"] * 8 + ["20", "870"]
+        self.assertEqual(len(row), 24)
+        self.assertEqual(ct.parse_tpex_inst({"aaData": [row]}), [("6488", "環球晶", 1050, -200, 20, 870)])
+
+    def test_tpex_prices(self):
+        new = {"tables": [{"fields": ["代號", "名稱", "收盤", "漲跌", "開盤", "最高", "最低", "成交股數"],
+                           "data": [["6488", "環球晶", "512.00", "+3", "510", "515", "505", "1,234,000"]]}]}
+        self.assertEqual(ct.parse_tpex_prices(new), [("6488", 512.0, 1234000)])
+        old = {"aaData": [["6488", "環球晶", "512.00", "+3", "510", "515", "505", "1,234,000"]]}
+        self.assertEqual(ct.parse_tpex_prices(old), [("6488", 512.0, 1234000)])
+
+    def test_tpex_dates(self):
+        self.assertEqual(ct.tpex_dates("20261202"), {"slash": "2026/12/02", "roc": "115/12/02"})
+
+    def test_update_fetches_tpex_with_mocked_http(self):
+        import argparse
+        twse_inst = {"stat": "OK", "data": [["2330", "台積電", "0", "0", "1,000", "0", "0", "0", "0", "0", "0", "0",
+                                              "", "", "", "", "", "", "1,000"]]}
+        twse_px = {"tables": [{"fields": ["證券代號", "成交股數", "收盤價"], "data": [["2330", "10", "1000"]]}]}
+        tpex_inst = {"aaData": [["6488", "環球晶"] + ["0"] * 8 + ["2,000"] + ["0", "0", "500"] + ["0"] * 8 + ["0", "2,500"]]}
+        tpex_px = {"aaData": [["6488", "環球晶", "500.00", "0", "0", "0", "0", "1,000"]]}
+
+        def fake(url, timeout=30):
+            if "T86" in url:
+                return json.dumps(twse_inst if "20261201" in url else {"stat": "no data"}).encode()
+            if "MI_INDEX" in url:
+                return json.dumps(twse_px).encode()
+            if "insti" in url or "3insti" in url:
+                if "dailyTrade" in url:
+                    raise OSError("new site down")  # 測試會改用舊版網址
+                return json.dumps(tpex_inst).encode()
+            return json.dumps(tpex_px).encode()
+
+        orig = ct.http_get
+        ct.http_get = fake
+        try:
+            ct.cmd_update(argparse.Namespace(days=1, end="20261201", force=False, otc=True))
+        finally:
+            ct.http_get = orig
+        row = self.con.execute("SELECT foreign_net, trust_net FROM inst WHERE date='20261201' AND code='6488'").fetchone()
+        self.assertEqual(row, (2000, 500))
+        self.assertEqual(self.con.execute("SELECT close FROM price WHERE date='20261201' AND code='6488'").fetchone()[0], 500.0)
+        self.assertEqual(ct.market_of("6488"), "上櫃")
 
 
 if __name__ == "__main__":

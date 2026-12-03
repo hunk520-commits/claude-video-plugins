@@ -45,7 +45,7 @@ svg text{fill:var(--muted);font-size:11px}
     <h2>外資、投信的錢放在哪個產業？</h2>
     <div class="seg" id="secWin"></div><div class="seg" id="secSort"></div>
     <div id="secTable"></div>
-    <p class="note">金額 = 每日買賣超股數 × 當日收盤價，加總後以億元表示。紅色 = 買超，綠色 = 賣超。只統計上市普通股，不含 ETF。</p>
+    <p class="note">金額 = 每日買賣超股數 × 當日收盤價，加總後以億元表示。紅色 = 買超，綠色 = 賣超。統計上市與上櫃普通股，不含 ETF。</p>
   </div>
 </section>
 <section id="str">
@@ -102,7 +102,7 @@ drawSec();
 let who='foreign';
 seg($('#strWho'),[['foreign','外資連買'],['trust','投信連買']],who,k=>{who=k;drawStr()});
 function drawStr(){const rs=D.streak[who];
- $('#strTable').innerHTML=rs.length?`<table><thead><tr><th class="l">股票</th><th class="l">產業</th><th>連買天數</th><th>累計張數</th><th>累計金額(億)</th><th>外資連續</th><th>投信連續</th><th>收盤</th></tr></thead><tbody>${rs.map(r=>`<tr><td class="l">${codeLink(r.code,r.name)}</td><td class="l">${esc(r.ind)}</td><td><b>${r.n}</b></td><td data-v="${r.lots}">${r.lots.toLocaleString()}</td><td data-v="${r.amt}">${r.amt.toFixed(2)}</td><td class="${cls(r.f)}">${r.f>0?'+':''}${r.f}</td><td class="${cls(r.t)}">${r.t>0?'+':''}${r.t}</td><td>${r.close}</td></tr>`).join('')}</tbody></table>`:'<p class="note">目前沒有符合條件的股票。</p>';
+ $('#strTable').innerHTML=rs.length?`<table><thead><tr><th class="l">股票</th><th class="l">產業</th><th>連買天數</th><th>累計張數</th><th>累計金額(億)</th><th>外資連續</th><th>投信連續</th><th>收盤</th></tr></thead><tbody>${rs.map(r=>`<tr><td class="l">${codeLink(r.code,r.name)}</td><td class="l">${esc(r.mk||'')} ${esc(r.ind)}</td><td><b>${r.n}</b></td><td data-v="${r.lots}">${r.lots.toLocaleString()}</td><td data-v="${r.amt}">${r.amt.toFixed(2)}</td><td class="${cls(r.f)}">${r.f>0?'+':''}${r.f}</td><td class="${cls(r.t)}">${r.t>0?'+':''}${r.t}</td><td>${r.close}</td></tr>`).join('')}</tbody></table>`:'<p class="note">目前沒有符合條件的股票。</p>';
  const t=$('#strTable table');if(t)sortable(t)}
 drawStr();
 
@@ -111,11 +111,11 @@ $('#dl').innerHTML=Object.entries(D.stocks).map(([c,s])=>`<option value="${c}">$
 $('#q').oninput=e=>{const v=e.target.value.trim();const hit=D.stocks[v]?v:Object.keys(D.stocks).find(c=>D.stocks[c].n==v);if(hit)showStock(hit)};
 function spark(series,key,label){const w=520,h=110,p=24,vals=series.map(r=>r[key]);const mx=Math.max(...vals.map(Math.abs),1);const bw=(w-p*2)/vals.length;
  return `<svg width="${w}" height="${h}" role="img" aria-label="${label}"><text x="0" y="12">${label}（張）</text><line x1="${p}" x2="${w-p}" y1="${h/2+6}" y2="${h/2+6}" stroke="var(--line)"/>${vals.map((v,i)=>{const bh=Math.abs(v)/mx*(h/2-14);return `<rect x="${p+i*bw+1}" y="${v>=0?h/2+6-bh:h/2+6}" width="${Math.max(bw-2,1)}" height="${bh}" fill="var(--${v>=0?'buy':'sell'})"><title>${series[i][0]}：${v.toLocaleString()} 張</title></rect>`}).join('')}</svg>`}
-function showStock(code){const s=D.stocks[code];if(!s){$('#stkOut').innerHTML='<p class="note">查無此股（僅含上市普通股、近 20 日有法人資料者）。</p>';return}
+function showStock(code){const s=D.stocks[code];if(!s){$('#stkOut').innerHTML='<p class="note">查無此股（僅含上市／上櫃普通股、近 20 日有法人資料者）。</p>';return}
  const sum=(k,n)=>s.s.slice(-n).reduce((a,r)=>a+r[k],0);
  const kp=(l,v,u='張')=>`<div class="kpi"><span>${l}</span><b class="${cls(v)}">${v>0?'+':''}${v.toLocaleString()} ${u}</b></div>`;
  const st=n=>n>0?`連買 ${n} 天`:n<0?`連賣 ${-n} 天`:'無連續';
- let h=`<h2 style="margin-top:14px">${code} ${esc(s.n)} <span class="tag">${esc(s.i)}</span></h2>
+ let h=`<h2 style="margin-top:14px">${code} ${esc(s.n)} <span class="tag">${esc(s.m||'')}</span> <span class="tag">${esc(s.i)}</span></h2>
  <div class="kpis">${kp('外資 近5日',sum(1,5))}${kp('投信 近5日',sum(2,5))}${kp('外資 近20日',sum(1,20))}${kp('投信 近20日',sum(2,20))}
  <div class="kpi"><span>外資連續</span><b class="${cls(s.fs)}">${st(s.fs)}</b></div><div class="kpi"><span>投信連續</span><b class="${cls(s.ts)}">${st(s.ts)}</b></div></div>
  ${spark(s.s,1,'外資每日買賣超')} ${spark(s.s,2,'投信每日買賣超')}

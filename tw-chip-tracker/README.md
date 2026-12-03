@@ -36,7 +36,7 @@ python3 chip_tracker.py bigholders --weeks 0 --min-pct 80   # 大戶持股比例
 python3 chip_tracker.py report --out chip_report.html
 ```
 
-建議每天收盤後（約 16:30 之後）執行 `update --days 1` 和 `report`，每週六執行一次 `tdcc-update`。
+`update` 會同時抓上市與上櫃的資料。建議每天收盤後（約 16:30 之後）執行 `update --days 1` 和 `report`，每週六執行一次 `tdcc-update`。
 
 ## 名詞與計算方式
 
@@ -51,15 +51,16 @@ python3 chip_tracker.py report --out chip_report.html
 
 | 資料 | 來源 |
 |---|---|
-| 三大法人買賣超 | 證交所 T86 `twse.com.tw/rwd/zh/fund/T86` |
-| 收盤價 | 證交所 MI_INDEX |
+| 三大法人買賣超（上市） | 證交所 T86 `twse.com.tw/rwd/zh/fund/T86` |
+| 收盤價（上市） | 證交所 MI_INDEX |
+| 三大法人買賣超、收盤價（上櫃） | 櫃買中心 `tpex.org.tw`（先試新版網址，失敗再改用舊版） |
 | 集保股權分散表 | `opendata.tdcc.com.tw/getOD.ashx?id=1-5` |
 | 產業分類 | `data/industry_map.csv`（上市加上櫃，共 1,925 檔）。可以用 `industry-refresh` 從證交所 openapi 更新上市公司的分類 |
 
 ## 限制（請先讀）
 
 1. **「主力」指的是三大法人。** 真正的「主力」通常是看券商分點的進出，但證交所的分點資料有驗證碼，沒辦法自動抓取。這個工具改用外資、投信、自營商，再加上集保的 400 張大戶，當作主力的代理指標。
-2. **法人買賣資料目前只有上市股票。** 上櫃股票的分類已經放在對照表裡，但還沒有抓櫃買中心的法人資料。
+2. **上櫃資料的解析程式還沒用真實資料測過。** 它依照欄位名稱找出外資、投信、自營商，也支援舊版網站固定位置的格式，目前只用模擬資料測試。第一次執行 `update` 時，請確認每天都顯示「上櫃✓」。如果顯示「上櫃✗」，請回報錯誤訊息。只要抓上市資料的話，可以加上 `--no-otc`。
 3. **集保網站只提供最新一週的資料。** 要算「連續 N 週」，必須每週執行一次 `tdcc-update` 累積歷史資料。如果只有一週的資料，`bigholders` 會改成依照持股比例排序。
 4. **證交所會封鎖短時間內大量的請求。** 如果出現「因為安全性考量」的錯誤，請等幾分鐘再試，或設定 `CHIP_REQUEST_GAP=5` 拉長間隔。
 5. 本工具僅供研究參考，不構成投資建議。

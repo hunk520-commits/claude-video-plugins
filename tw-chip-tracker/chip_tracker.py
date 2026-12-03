@@ -35,6 +35,15 @@ INDUSTRY_CSV = HERE / "data" / "industry_map.csv"
 
 TWSE_T86 = "https://www.twse.com.tw/rwd/zh/fund/T86?date={d}&selectType=ALLBUT0999&response=json"
 TWSE_PRICE = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"
+# 櫃買中心 (上櫃)：新版網站優先，失敗再試舊版
+TPEX_INST_URLS = (
+    "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date={slash}&response=json",
+    "https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&se=EW&t=D&d={roc}&o=json",
+)
+TPEX_PRICE_URLS = (
+    "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date={slash}&type=EW&response=json",
+    "https://www.tpex.org.tw/web/stock/aftertrading/daily_close_quotes/stk_quote_result.php?l=zh-tw&d={roc}&se=EW&o=json",
+)
 TWSE_INDUSTRY_API = "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"
 TDCC_URL = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"
 
@@ -124,6 +133,20 @@ def load_industry() -> dict[str, tuple[str, str]]:
     return m
 
 
+_MARKET = None
+
+
+def market_of(code: str) -> str:
+    """上市 / 上櫃 / 空字串 (ETF 等)"""
+    global _MARKET
+    if _MARKET is None:
+        _MARKET = {}
+        if INDUSTRY_CSV.exists():
+            with open(INDUSTRY_CSV, encoding="utf-8") as f:
+                _MARKET = {r["code"]: r["market"] for r in csv.DictReader(f)}
+    return _MARKET.get(code, "")
+
+
 def lots(shares: int) -> int:
     return round(shares / 1000)
 
@@ -200,6 +223,101 @@ def fetch_day(con, d: str, force=False) -> bool:
     return True
 
 
+# ───────────────────────────── 上櫃 (櫃買中心) ─────────────────────────────
+def _tpex_table(payload: dict):
+    """回傳 (fields, rows)。新版格式為 tables[]，舊版為 aaData (沒有欄位名稱)。"""
+    for t in payload.get("tables") or []:
+        if t.get("data"):
+            return [str(f) for f in (t.get("fields") or [])], t["data"]
+    if payload.get("aaData"):
+        return [], payload["aaData"]
+    return [], []
+
+
+def _find(fields, must, exclude=()):
+    for i, f in enumerate(fields):
+        f2 = f.replace(" ", "")
+        if all(m in f2 for m in must) and not any(x in f2 for x in exclude):
+            return i
+    return None
+
+
+def parse_tpex_inst(payload: dict) -> list[tuple]:
+    """回傳 (code, name, foreign, trust, dealer, total)，欄位依名稱定位，找不到時用舊版 24 欄位置。"""
+    fields, data = _tpex_table(payload)
+    idx = None
+    if fields:
+        # 新版欄位名稱可能是「外資及陸資(不含外資自營商)-買賣超股數」這類組合，依關鍵字找
+        f_ex = _find(fields, ("外資", "不含", "買賣超"))
+        f_dl = _find(fields, ("外資自營商", "買賣超"), exclude=("不含",))
+        f_all = _find(fields, ("外資及陸資", "合計", "買賣超")) or _find(fields, ("外資及陸資", "買賣超"), exclude=("不含",))
+        tr = _find(fields, ("投信", "買賣超"))
+        dl = _find(fields, ("自營商", "合計", "買賣超"), exclude=("外資",))
+        dl_self = _find(fields, ("自營商", "自行", "買賣超"), exclude=("外資",))
+        dl_hedge = _find(fields, ("自營商", "避險", "買賣超"), exclude=("外資",))
+        tot = _find(fields, ("三大法人", "買賣超"))
+        if tr is not None and tot is not None and (f_all is not None or f_ex is not None):
+            idx = dict(f_ex=f_ex, f_dl=f_dl, f_all=f_all, tr=tr, dl=dl, dl_self=dl_self, dl_hedge=dl_hedge, tot=tot)
+    if idx is None:  # 舊版 24 欄：代號,名稱,外資(不含)買賣超x3,外資自營x3,外資合計x3,投信x3,自營自行x3,自營避險x3,自營合計x3,三大法人
+        if not data or len(data[0]) < 24:
+            return []
+        idx = dict(f_ex=None, f_dl=None, f_all=10, tr=13, dl=22, dl_self=None, dl_hedge=None, tot=23)
+    out = []
+    for r in data:
+        code = str(r[0]).strip()
+        if not code:
+            continue
+        g = lambda k: to_int(r[idx[k]]) if idx[k] is not None else 0  # noqa: E731
+        foreign = g("f_all") if idx["f_all"] is not None else g("f_ex") + g("f_dl")
+        dealer = g("dl") if idx["dl"] is not None else g("dl_self") + g("dl_hedge")
+        out.append((code, str(r[1]).strip(), foreign, g("tr"), dealer, g("tot")))
+    return out
+
+
+def parse_tpex_prices(payload: dict) -> list[tuple]:
+    fields, data = _tpex_table(payload)
+    ic = _find(fields, ("代號",)) if fields else 0
+    ip = _find(fields, ("收盤",)) if fields else 2
+    iv = _find(fields, ("成交股數",)) if fields else 7
+    if ic is None or ip is None:
+        return []
+    return [(str(r[ic]).strip(), to_float(r[ip]), to_int(r[iv]) if iv is not None and iv < len(r) else 0) for r in data]
+
+
+def tpex_dates(d: str) -> dict:
+    y, m, dd = int(d[:4]), d[4:6], d[6:]
+    return {"slash": f"{y}/{m}/{dd}", "roc": f"{y - 1911}/{m}/{dd}"}
+
+
+def _tpex_json(urls, d, parser):
+    last = None
+    for u in urls:
+        try:
+            rows = parser(json.loads(http_get(u.format(**tpex_dates(d)))))
+            if rows:
+                return rows
+        except Exception as e:  # noqa: BLE001
+            last = e
+    if last:
+        raise last
+    return []
+
+
+def fetch_tpex_day(con, d: str, force=False) -> bool:
+    """抓上櫃一天 (需在上市已確認為交易日後呼叫)。失敗不標記，下次 update 會重試。"""
+    if not force and con.execute("SELECT 1 FROM fetched WHERE kind='tpex' AND date=? AND status='ok'", (d,)).fetchone():
+        return True
+    rows = _tpex_json(TPEX_INST_URLS, d, parse_tpex_inst)
+    prices = _tpex_json(TPEX_PRICE_URLS, d, parse_tpex_prices)
+    if not rows or not prices:
+        raise RuntimeError("上櫃法人或收盤價資料為空")
+    con.executemany("INSERT OR REPLACE INTO inst VALUES (?,?,?,?,?,?,?)", [(d, *r) for r in rows])
+    con.executemany("INSERT OR REPLACE INTO price VALUES (?,?,?,?)", [(d, *p) for p in prices])
+    con.execute("INSERT OR REPLACE INTO fetched VALUES ('tpex', ?, 'ok')", (d,))
+    con.commit()
+    return True
+
+
 def cmd_update(a):
     con = db()
     day = dt.date.today() if not a.end else dt.datetime.strptime(a.end, "%Y%m%d").date()
@@ -213,9 +331,16 @@ def cmd_update(a):
             except Exception as e:  # noqa: BLE001
                 print(f"  {d} 失敗：{e}（若連續失敗，可能被證交所暫時封鎖，請稍後再試或加大 CHIP_REQUEST_GAP）")
                 ok = False
+            otc = ""
+            if ok and a.otc:
+                try:
+                    fetch_tpex_day(con, d, force=a.force and got == 0)
+                    otc = " 上櫃✓"
+                except Exception as e:  # noqa: BLE001
+                    otc = f" 上櫃✗ ({e})"
             if ok:
                 got += 1
-                print(f"  {d} ✓ ({got}/{a.days})")
+                print(f"  {d} 上市✓{otc} ({got}/{a.days})")
         day -= dt.timedelta(days=1)
     print(f"完成，資料庫：{DB_PATH}")
 
@@ -300,7 +425,7 @@ def sector_flows(con, days: int, top: int = 3):
                                "tstocks": defaultdict(float), "n_buy_f": set(), "n_buy_t": set()})
     for code, byd in data.items():
         if code not in ind:
-            continue  # ETF、存託憑證等不列入產業統計
+            continue  # ETF、存託憑證等不列入產業統計 (上市+上櫃普通股)
         name, sector = ind[code]
         for d, (_n, f, t, de, _tot, close) in byd.items():
             s = agg[sector]
@@ -379,11 +504,11 @@ def cmd_streak(a):
         rows.sort(key=lambda r: (r[key][0], r[key][1] * r["close"]), reverse=True)
         print(f"\n{who[key]} 連續買超 ≥ {a.min_days} 天（截至 {dates[-1]}，資料共 {len(dates)} 天）\n")
         print_table(
-            ["代號", "名稱", "產業", "連買天數", "累計張數", "累計金額(億)", "外資連續", "投信連續", "收盤"],
-            [[r["code"], r["name"], ind.get(r["code"], ("", "ETF/其他"))[1], r[key][0], f"{lots(r[key][1]):,}",
+            ["代號", "名稱", "市場", "產業", "連買天數", "累計張數", "累計金額(億)", "外資連續", "投信連續", "收盤"],
+            [[r["code"], r["name"], market_of(r["code"]) or "-", ind.get(r["code"], ("", "ETF/其他"))[1], r[key][0], f"{lots(r[key][1]):,}",
               f"{r[key][1] * r['close'] / 1e8:,.2f}", f"{r['foreign'][0]:+d}", f"{r['trust'][0]:+d}", r["close"]]
              for r in rows[: a.top]],
-            ["<", "<", "<", ">", ">", ">", ">", ">", ">"])
+            ["<", "<", "<", "<", ">", ">", ">", ">", ">", ">"])
     print("\n註：連續天數正數=連續買超、負數=連續賣超；資料天數受限於你 update 的天數。")
 
 
@@ -455,9 +580,9 @@ def cmd_stock(a):
            FROM inst i LEFT JOIN price p USING(date, code) WHERE i.code=? ORDER BY i.date DESC LIMIT ?""",
         (code, a.days)).fetchall()
     if not rows:
-        sys.exit(f"資料庫找不到 {code}（目前只支援上市股票；請確認已執行 update）")
+        sys.exit(f"資料庫找不到 {code}（請確認已執行 update；上櫃需櫃買中心資料抓取成功）")
     name = rows[0][1]
-    print(f"\n{code} {name}　產業：{ind.get(code, ('', '-'))[1]}\n")
+    print(f"\n{code} {name}　{market_of(code) or '-'}　產業：{ind.get(code, ('', '-'))[1]}\n")
     print_table(["日期", "外資", "投信", "自營商", "三大法人", "法人占成交量", "收盤"],
                 [[d, fmt_lots(f), fmt_lots(t), fmt_lots(de), fmt_lots(tot),
                   f"{abs(tot) / v * 100:.1f}%" if v else "-", c if c is not None else "-"]
@@ -497,7 +622,7 @@ def cmd_report(a):
     for key in ("foreign", "trust"):
         rs = [r for r in st.values() if r[key][0] >= a.min_days and r["code"] in ind and lots(r[key][1]) >= 100]
         rs.sort(key=lambda r: (r[key][0], r[key][1] * r["close"]), reverse=True)
-        stream[key] = [{"code": r["code"], "name": r["name"], "ind": ind[r["code"]][1], "n": r[key][0],
+        stream[key] = [{"code": r["code"], "name": r["name"], "ind": ind[r["code"]][1], "mk": market_of(r["code"]), "n": r[key][0],
                         "lots": lots(r[key][1]), "amt": round(r[key][1] * r["close"] / 1e8, 2),
                         "f": r["foreign"][0], "t": r["trust"][0], "close": r["close"]} for r in rs[:60]]
     # 個股查詢用的資料 (近 20 日)
@@ -507,7 +632,7 @@ def cmd_report(a):
     for code, byd in win.items():
         if code not in ind:
             continue
-        stocks[code] = {"n": ind[code][0], "i": ind[code][1],
+        stocks[code] = {"n": ind[code][0], "i": ind[code][1], "m": market_of(code),
                         "s": [[d, lots(v[1]), lots(v[2]), lots(v[3]), v[5]] for d, v in sorted(byd.items())],
                         "fs": st.get(code, {}).get("foreign", (0, 0))[0], "ts": st.get(code, {}).get("trust", (0, 0))[0]}
         bh = big_holder_series(con, code)
@@ -541,6 +666,7 @@ def main(argv=None):
     s.add_argument("--days", type=int, default=20)
     s.add_argument("--end", help="結束日 YYYYMMDD，預設今天")
     s.add_argument("--force", action="store_true", help="重新抓取最新一天")
+    s.add_argument("--no-otc", dest="otc", action="store_false", help="不抓上櫃 (櫃買中心) 資料")
     s.set_defaults(fn=cmd_update)
 
     s = sp.add_parser("tdcc-update", help="抓取集保股權分散表 (每週一次)")
