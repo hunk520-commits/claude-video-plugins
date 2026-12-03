@@ -217,8 +217,10 @@ def fetch_day(con, d: str, force=False) -> bool:
             return row[0] == "ok"
     t86 = json.loads(http_get(TWSE_T86.format(d=d)))
     if t86.get("stat") != "OK" or not t86.get("data"):
-        con.execute("INSERT OR REPLACE INTO fetched VALUES ('twse', ?, 'closed')", (d,))
-        con.commit()
+        # 只有過去的日期才記為休市；今天/最近兩天可能只是資料還沒公布，下次要再抓
+        if dt.datetime.strptime(d, "%Y%m%d").date() < dt.date.today() - dt.timedelta(days=2):
+            con.execute("INSERT OR REPLACE INTO fetched VALUES ('twse', ?, 'closed')", (d,))
+            con.commit()
         return False
     rows = parse_t86(t86)
     prices = parse_prices(json.loads(http_get(TWSE_PRICE.format(d=d))))
@@ -397,8 +399,9 @@ def load_daily_history(con) -> int:
         for r in rdr:
             inst.append((d, r["code"], r["name"], int(r["foreign_net"]), int(r["trust_net"]), int(r["dealer_net"]),
                          int(r["total_net"])))
-            if r["close"] not in ("", "None"):
-                price.append((d, r["code"], float(r["close"]), int(r["volume"] or 0)))
+            if r["close"] not in ("", "None") or r["volume"] not in ("", "None"):
+                close = float(r["close"]) if r["close"] not in ("", "None") else None
+                price.append((d, r["code"], close, int(r["volume"]) if r["volume"] not in ("", "None") else None))
         con.executemany("INSERT OR REPLACE INTO inst VALUES (?,?,?,?,?,?,?)", inst)
         con.executemany("INSERT OR REPLACE INTO price VALUES (?,?,?,?)", price)
         con.executemany("INSERT OR REPLACE INTO fetched VALUES (?, ?, 'ok')", [(k, d) for k in srcs])

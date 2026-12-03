@@ -160,6 +160,7 @@ class T(unittest.TestCase):
         con.execute("INSERT OR REPLACE INTO inst VALUES ('20261203','2330','台積電',1000,-200,30,830)")
         con.execute("INSERT OR REPLACE INTO inst VALUES ('20261203','6488','環球晶',-500,0,0,-500)")
         con.execute("INSERT OR REPLACE INTO price VALUES ('20261203','2330',1000.0,123)")
+        con.execute("INSERT OR REPLACE INTO price VALUES ('20261203','6488',NULL,811)")  # 有成交量但無收盤價
         con.execute("INSERT OR REPLACE INTO fetched VALUES ('twse','20261203','ok')")
         con.execute("INSERT OR REPLACE INTO fetched VALUES ('tpex','20261203','ok')")
         con.commit()
@@ -182,8 +183,31 @@ class T(unittest.TestCase):
         self.assertEqual(fresh.execute("SELECT foreign_net, trust_net FROM inst WHERE date='20261203' AND code='2330'")
                          .fetchone(), (1000, -200))
         self.assertEqual(fresh.execute("SELECT close FROM price WHERE date='20261203' AND code='2330'").fetchone(), (1000.0,))
-        self.assertIsNone(fresh.execute("SELECT close FROM price WHERE date='20261203' AND code='6488'").fetchone())
+        self.assertEqual(fresh.execute("SELECT close, volume FROM price WHERE date='20261203' AND code='6488'").fetchone(),
+                         (None, 811))
+        # 從快照載入後再存一次，內容必須完全相同 (否則每日排程會誤判有變更)
+        fresh.execute("INSERT INTO fetched VALUES ('x','00000000','ok')")
+        ct_path = ct.DAILY_DIR / "20261203.csv.gz"
+        before = ct_path.read_bytes()
+        self.assertEqual(ct.save_daily_snapshot(fresh, "20261203").read_bytes(), before)
         self.assertEqual({r[0] for r in fresh.execute("SELECT kind FROM fetched WHERE date='20261203'")}, {"twse", "tpex"})
+
+    def test_unpublished_recent_day_not_marked_closed(self):
+        import datetime as dt
+        today = dt.date.today().strftime("%Y%m%d")
+        old = "20200106"
+        orig = ct.http_get
+        ct.http_get = lambda url, timeout=30: json.dumps({"stat": "很抱歉，沒有符合條件的資料!"}).encode()
+        try:
+            self.assertFalse(ct.fetch_day(self.con, today))
+            self.assertFalse(ct.fetch_day(self.con, old))
+        finally:
+            ct.http_get = orig
+        st = dict(self.con.execute("SELECT date, status FROM fetched WHERE date IN (?, ?)", (today, old)).fetchall())
+        self.assertNotIn(today, st)  # 今天可能只是還沒公布
+        self.assertEqual(st.get(old), "closed")
+        self.con.execute("DELETE FROM fetched WHERE date=?", (old,))
+        self.con.commit()
 
 
 if __name__ == "__main__":
