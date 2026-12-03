@@ -181,7 +181,8 @@ def fetch_day(con, d: str, force=False) -> bool:
     """抓一天；回傳是否為交易日。"""
     if not force:
         row = con.execute("SELECT status FROM fetched WHERE kind='twse' AND date=?", (d,)).fetchone()
-        if row:
+        has_price = con.execute("SELECT 1 FROM price WHERE date=? LIMIT 1", (d,)).fetchone()
+        if row and (row[0] != "ok" or has_price):
             return row[0] == "ok"
     t86 = json.loads(http_get(TWSE_T86.format(d=d)))
     if t86.get("stat") != "OK" or not t86.get("data"):
@@ -189,8 +190,10 @@ def fetch_day(con, d: str, force=False) -> bool:
         con.commit()
         return False
     rows = parse_t86(t86)
-    con.executemany("INSERT OR REPLACE INTO inst VALUES (?,?,?,?,?,?,?)", [(d, *r) for r in rows])
     prices = parse_prices(json.loads(http_get(TWSE_PRICE.format(d=d))))
+    if not prices:
+        raise RuntimeError("收盤價資料抓取失敗")
+    con.executemany("INSERT OR REPLACE INTO inst VALUES (?,?,?,?,?,?,?)", [(d, *r) for r in rows])
     con.executemany("INSERT OR REPLACE INTO price VALUES (?,?,?,?)", [(d, *p) for p in prices])
     con.execute("INSERT OR REPLACE INTO fetched VALUES ('twse', ?, 'ok')", (d,))
     con.commit()
@@ -467,7 +470,7 @@ def cmd_stock(a):
             n, cum = r[k]
             return f"連續{'買' if n > 0 else '賣'}超 {abs(n)} 天，累計 {lots(cum):+,} 張" if n else "無連續"
         print(f"\n外資：{desc('foreign')}\n投信：{desc('trust')}\n三大法人：{desc('total')}")
-    for n in (5, 20):
+    for n in sorted({min(5, len(rows)), min(20, len(rows))}):
         sub = rows[:n]
         print(f"近 {len(sub)} 日累計：外資 {fmt_lots(sum(x[2] for x in sub))} 張，投信 {fmt_lots(sum(x[3] for x in sub))} 張，"
               f"自營 {fmt_lots(sum(x[4] for x in sub))} 張")
