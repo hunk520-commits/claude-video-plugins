@@ -372,11 +372,9 @@ def save_daily_snapshot(con, d: str):
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(DAILY_FIELDS)
     w.writerows(rows)
-    data = gzip.compress(buf.getvalue().encode("utf-8"), mtime=0)
     DAILY_DIR.mkdir(parents=True, exist_ok=True)
     path = DAILY_DIR / f"{d}.csv.gz"
-    if not path.exists() or path.read_bytes() != data:
-        path.write_bytes(data)
+    write_gz_if_changed(path, buf.getvalue())
     return path
 
 
@@ -454,6 +452,20 @@ def cmd_tdcc_update(a):
     print("提示：集保每週五後更新一次，請每週執行一次 tdcc-update 累積歷史，才能計算『連續 N 週』。")
 
 
+def write_gz_if_changed(path: Path, text: str) -> bool:
+    """內容相同就不寫檔。比較的是解壓後的內容：不同 Python/zlib 版本壓出的位元組
+    (例如 gzip 標頭的 OS 欄位) 可能不同，比對位元組會讓 git 每次都誤判有變更。"""
+    raw = text.encode("utf-8")
+    if path.exists():
+        try:
+            if gzip.decompress(path.read_bytes()) == raw:
+                return False
+        except (OSError, EOFError):
+            pass
+    path.write_bytes(gzip.compress(raw, mtime=0))
+    return True
+
+
 def save_tdcc_history(rows) -> list[Path]:
     """每個資料日存一個 gzip CSV；已存在則覆寫 (同一週重抓結果相同)。"""
     TDCC_HISTORY_DIR.mkdir(parents=True, exist_ok=True)
@@ -468,8 +480,7 @@ def save_tdcc_history(rows) -> list[Path]:
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(["date", "code", "level", "holders", "shares", "pct"])
         w.writerows(sorted(rs, key=lambda r: (r[1], r[2])))
-        # mtime=0 讓同樣內容產生同樣位元組，避免 git 出現無意義變更
-        path.write_bytes(gzip.compress(buf.getvalue().encode("utf-8"), mtime=0))
+        write_gz_if_changed(path, buf.getvalue())
         out.append(path)
     return out
 

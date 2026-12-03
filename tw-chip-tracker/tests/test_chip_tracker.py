@@ -209,6 +209,16 @@ class T(unittest.TestCase):
         self.con.execute("DELETE FROM fetched WHERE date=?", (old,))
         self.con.commit()
 
+    def test_same_content_different_gzip_header_not_rewritten(self):
+        p = Path(tempfile.mkdtemp()) / "x.csv.gz"
+        data = bytearray(gzip.compress(b"a,b\n1,2\n", mtime=0))
+        data[9] = 3  # 其他平台的 gzip 標頭 OS 欄位
+        p.write_bytes(bytes(data))
+        self.assertFalse(ct.write_gz_if_changed(p, "a,b\n1,2\n"))
+        self.assertEqual(p.read_bytes(), bytes(data))  # 原檔不動
+        self.assertTrue(ct.write_gz_if_changed(p, "a,b\n1,3\n"))
+        self.assertEqual(gzip.decompress(p.read_bytes()), b"a,b\n1,3\n")
+
 
 if __name__ == "__main__":
     unittest.main()
