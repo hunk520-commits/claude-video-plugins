@@ -1,0 +1,20 @@
+{
+  "name": "claude-video-plugins",
+  "metadata": {
+    "description": "Ruei 的 Claude Code 外掛市集"
+  },
+  "owner": {
+    "name": "hunk520-commits"
+  },
+  "plugins": [
+    {
+      "name": "watch",
+      "description": "Watch a video (URL or local path). Downloads with yt-dlp, extracts frames with ffmpeg, transcribes via captions or Whisper. Upstream: bradautomates/claude-video (MIT).",
+      "author": { "name": "Bradley Bonanno" },
+      "source": "./plugins/claude-video",
+      "category": "productivity",
+      "homepage": "https://github.com/bradautomates/claude-video",
+      "license": "MIT"
+    }
+  ]
+}
